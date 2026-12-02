@@ -51,6 +51,12 @@ Known approximations vs FreeType:
 - **Phantom-point touched flags**: SHZ shifts phantom points via the same
   `MovePoint` that sets touched flags, where the spec shifts without
   touching. Cumulative effect acceptable in practice (`Interpreter.cs`).
+- **v40's y rules are only partly applied.** A glyph program moves no point along
+  x (`MovePoint`, `SHPIX`), as FreeType's backward-compatibility mode has it. Its
+  y rules are not all here: FreeType also drops y moves once IUP has run on both
+  axes (the post-IUP curfew), and lets SHPIX and DELTAP move y only on a point
+  already touched in y (or a composite's). `AGlyphProgram_MovesNoPointAlongX`
+  holds the x rule; nothing holds these yet.
 - **No FreeType conformance oracle.** `HintingFoundationTests` only checks
   hinted width is within ~1 px; there is no per-point comparison against
   FreeType, so hinting accuracy is unverified against ground truth. A
