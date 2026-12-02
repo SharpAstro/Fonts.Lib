@@ -710,8 +710,11 @@ internal sealed class Interpreter
         // Move_Zp2_Point) drops the x part of every move, a diagonal one's too, to keep sub-pixel
         // stem positions for grayscale AA and each glyph's ink where its unhinted advance puts it.
         // Y hints run normally, the y part of a diagonal move included; IUP[x] still runs (it does
-        // not use MovePoint). The point is NOT marked touched in x, so IUP[x] interpolates it from
-        // scaled coords. Only a move along x alone was dropped before: DejaVu Sans hints its
+        // not use MovePoint). This is a local choice, not FreeType's: as far as we know FreeType gates only the
+        // position change and still sets TOUCH_X, whereas here the point is NOT marked touched in x
+        // (MDAP[no-round] still touches X), so IUP[x] interpolates it from scaled coords instead of
+        // treating it as a reference at its scaled position; the two differ by at most the 1/64 px
+        // the tests allow. Only a move along x alone was dropped before: DejaVu Sans hints its
         // diagonal stems along diagonal vectors, which moved its w a pixel left at 12 and 13 px,
         // so a space before a w lost a third of its width (pilot #1628).
         if (fx != 0 && !_inGlyphProgram)
