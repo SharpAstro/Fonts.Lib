@@ -44,6 +44,15 @@ Drawn:
     rasteriser, the filters and COLR.
 
 Fixed:
+  * **Hinting moved a glyph's ink sideways off its advance.** v40 hinting (FreeType's backward-compatibility mode) lets
+    a glyph program move no point along x; the interpreter dropped only a move along x alone, so a diagonal hint (and
+    any SHPIX) still moved points sideways. DejaVu Sans hints its diagonal stems that way: its `w` drew a pixel left at
+    12, 13 and 16 px, as did `v`, `x`, `y`, `z`, `f`, `Z`, `I`, `J`, `U` and some digits at other sizes, so a space
+    before a `w` came out a third narrower than any other ("Land itwithout the notes", SharpAstro/pilot#1628). Every
+    move now keeps its point's x in a glyph program; ISECT still writes x, as FreeType's does.
+    `AGlyphProgram_MovesNoPointAlongX` holds every point of DejaVu Sans's and Noto Sans's letters and digits at 9 to
+    24 px to the scaled outline. One small-size baseline changed: the Arial subset's two-tick glyph at 16 px now keeps
+    the gap between its ticks, which the x hint had closed.
   * **COLR `PaintComposite` drew wrong colours.** The code had colours on a scale of 0 to 255 against alphas of 0 to 1,
     so every channel that was not zero came out as 255; and the four HSL modes were plain source-over. No test drew a
     composite. It now uses `Compositing`; `ColrRenderer.CompositePixel` is the byte step, with a test. Two glyphs of

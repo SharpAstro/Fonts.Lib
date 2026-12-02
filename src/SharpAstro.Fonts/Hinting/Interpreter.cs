@@ -705,15 +705,16 @@ internal sealed class Interpreter
         var fx = _gs.FreeX;
         var fy = _gs.FreeY;
 
-        // v40 X-direction skip: in glyph programs, suppress X-only movements.
-        // FT's "minimal subpixel hinting" (backwards_compatibility mode) does
-        // this to preserve sub-pixel stem positioning for grayscale AA. Y hints
-        // run normally; IUP[x] still runs (it doesn't use MovePoint). The point
-        // is NOT marked touched so IUP[x] will interpolate it from scaled coords.
-        if (_inGlyphProgram && fx != 0 && fy == 0)
-            return;
-
-        if (fx != 0)
+        // v40 X-direction skip: in a glyph program no move changes x, whatever the freedom vector.
+        // FT's "minimal subpixel hinting" (backward_compatibility mode, Direct_Move and
+        // Move_Zp2_Point) drops the x part of every move, a diagonal one's too, to keep sub-pixel
+        // stem positions for grayscale AA and each glyph's ink where its unhinted advance puts it.
+        // Y hints run normally, the y part of a diagonal move included; IUP[x] still runs (it does
+        // not use MovePoint). The point is NOT marked touched in x, so IUP[x] interpolates it from
+        // scaled coords. Only a move along x alone was dropped before: DejaVu Sans hints its
+        // diagonal stems along diagonal vectors, which moved its w a pixel left at 12 and 13 px,
+        // so a space before a w lost a third of its width (pilot #1628).
+        if (fx != 0 && !_inGlyphProgram)
         {
             var dF = (int)(((long)distance * fx) / pdf);
             z.CurX[pIdx] += dF;
@@ -1146,8 +1147,9 @@ internal sealed class Interpreter
         {
             var p = Pop();
             if ((uint)p >= (uint)z.PointCount) continue;
-            // SHPIX moves directly along the freedom vector (no projection).
-            if (_gs.FreeX != 0)
+            // SHPIX moves directly along the freedom vector (no projection). Never along x in a glyph
+            // program: v40's backward-compatibility rule, as in MovePoint (FT's Ins_SHPIX moves y only).
+            if (_gs.FreeX != 0 && !_inGlyphProgram)
             {
                 var dx = (int)(((long)amount * _gs.FreeX + 0x2000) >> 14);
                 z.CurX[p] += dx;

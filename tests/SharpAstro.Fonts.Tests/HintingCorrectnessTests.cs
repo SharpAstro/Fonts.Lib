@@ -61,6 +61,53 @@ public class HintingCorrectnessTests
                               + $"of proportion:\n  {string.Join("\n  ", offenders.Take(10))}");
     }
 
+    /// <summary>
+    /// v40's backward-compatibility rule (FreeType's Direct_Move, Move_Zp2_Point and SHPIX): a glyph
+    /// program moves no point along x, whatever its freedom vector, so a hinted glyph's ink stays where
+    /// its unhinted advance puts it. Only a move along x alone used to be dropped, so DejaVu Sans's
+    /// diagonal hints moved its w a pixel left at 12 and 13 px, its z at 11 and 12 and its x at 16: a
+    /// space before a w drew a third narrower than any other (pilot #1628, "Land it without the notes").
+    /// Every point's x is held to the scaled outline's, to within the 1/64 px of scaling's own rounding.
+    /// The one exception is a point ISECT places, which FreeType also writes in x (Ins_ISECT): DejaVu
+    /// Sans's X puts its four inner corners where its strokes cross once y hinting has moved them, a
+    /// few 1/64 px off (a run with ISECT's x write blocked passed with no other change).
+    /// </summary>
+    [Theory]
+    [InlineData(Fixtures.DejaVuSans)]
+    [InlineData(Fixtures.NotoSans)]
+    public void AGlyphProgram_MovesNoPointAlongX(string face)
+    {
+        var font = OpenTypeFont.LoadFromFile(Fixtures.Path(face));
+        if (!font.HasHinting) { Assert.Skip($"{face} has no hinting tables"); return; }
+
+        // How far, in 1/64 px, a glyph's points may move along x: scaling's rounding, or a crossing ISECT placed.
+        int Slack(char ch) => face == Fixtures.DejaVuSans && ch == 'X' ? 8 : 1;
+        var offenders = new List<string>();
+        var compared = 0;
+        for (var ppem = 9; ppem <= 24; ppem++)
+        {
+            // The interpreter's own F26.6 scale (Interpreter.OnSizeChange), so only hinting can differ.
+            var scale = (long)MathF.Round(ppem * 64f / font.UnitsPerEm * 64f);
+            foreach (var ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+            {
+                var gid = font.GetGlyphId(ch);
+                var outline = font.LoadGlyphOutline(gid);
+                var hinted = font.LoadHintedOutline(gid, ppem);
+                if (outline.IsEmpty || hinted is null || hinted.IsEmpty) continue;
+                compared++;
+                var moved = Enumerable.Range(0, outline.PointCount)
+                    .Select(i => (Point: i, By: hinted.X[i] - (int)((outline.X[i] * scale + (outline.X[i] >= 0 ? 32 : -32)) >> 6)))
+                    .Where(m => Math.Abs(m.By) > Slack(ch))
+                    .ToList();
+                if (moved.Count > 0)
+                    offenders.Add($"'{ch}' @{ppem}px: {moved.Count} points moved along x, point {moved[0].Point} by {moved[0].By / 64f:0.##} px");
+            }
+        }
+
+        compared.ShouldBeGreaterThan(0);
+        offenders.ShouldBeEmpty($"{face}: {offenders.Count} hinted glyphs move points along x:\n  {string.Join("\n  ", offenders.Take(10))}");
+    }
+
     /// <summary>Defect 3, pinned at the source. Reading these unsigned is silent — the values
     /// stay in range and only go wrong once something scales them.</summary>
     [Fact]
