@@ -49,9 +49,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # AOT compilation and the Release native relink both need the Emscripten/LLVM toolchain.
-      - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+      # AOT compilation and the Release native relink both need the Emscripten/LLVM toolchain. Restored from the project, not named:
+      # the runner image of 2026-11-11 ships SDK 11.0.100, which this repo (no global.json) builds with beside setup-dotnet's 10.0.x,
+      # and SDK 11's `wasm-tools` is the net11 toolchain while this net10 project needs `wasm-tools-net10` (NETSDK1147 on every
+      # deploy from 2026-11-16 to 2026-12-02). The restore installs what the project needs under whichever SDK runs it.
+      - name: Install the wasm workload the project needs
+        run: dotnet workload restore src/SharpAstro.Fonts.Web/SharpAstro.Fonts.Web.csproj
 
       # AOT is the deploy recipe, not an optimisation. Measured through the page's own ?bench=20
       # (renders N times, keeps the fastest = steady state), Noto Sans, "Hamburgefonstiv 123",
