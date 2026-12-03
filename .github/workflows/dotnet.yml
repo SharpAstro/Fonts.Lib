@@ -7,8 +7,9 @@ on:
     branches: [ main ]
     # Listing types replaces the default set, so the three defaults are spelled out. 'labeled' is the
     # addition: labelling an already open PR 'preview' must start a run, or the label would only take
-    # effect on the PR's next push. A run for any other label just rebuilds the PR with no suffix and
-    # publishes nothing; see the VERSION_SUFFIX step and the publish-preview job.
+    # effect on the PR's next push. A 'labeled' run for any label but 'preview' is skipped (see the
+    # condition on the build job), so the labels the pilot node moves cost no CI and push nothing; see
+    # the VERSION_SUFFIX step and the publish-preview job.
     types: [opened, synchronize, reopened, labeled]
 
 env:
@@ -28,12 +29,25 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A label added to a PR that already carries 'preview' would otherwise rebuild and push another
+    # permanent prerelease of the same commit, so only the 'preview' label starts a run from 'labeled'.
+    # publish-preview needs this job, so it is skipped with it; publish-nuget needs a push and is unaffected.
+    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'preview'
+    # 'opened' and 'labeled' for 'preview' can both fire for one commit (gh pr create --label preview).
+    # One build per PR at a time, the later cancelling the earlier, so one package set is pushed per commit.
+    # Only this job is grouped: a publish job is never cancelled part way through a push.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('ci-build-{0}', github.event.pull_request.number) || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
     - name: Resolve version prefix
+      id: version
       # Read the major.minor back from the one place it is written (Directory.Build.props) instead of
       # restating it here. -getProperty only EVALUATES the file: nothing is built and no restore is
       # needed, so this can run before restore. The value is CAPTURED, so nothing else may print to
@@ -66,6 +80,7 @@ jobs:
           SUFFIX="-pr${PR_NUMBER}"
         fi
         echo "VERSION_SUFFIX=${SUFFIX}" >> "$GITHUB_ENV"
+        echo "version=${MM}.${{ github.run_number }}${VERSION_REV}${SUFFIX}" >> "$GITHUB_OUTPUT"
     - name: Restore dependencies
       run: dotnet restore
     - name: Build
@@ -108,13 +123,46 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'preview') && github.event.pull_request.head.repo.full_name == github.repository
+    # The label is a convention, not an access gate: anyone who may label a PR starts a push with the org
+    # key, bounded only by the same-repo head test above.
+    permissions:
+      contents: read
     steps:
     - name: Download NuGet packages
       uses: actions/download-artifact@v8
       with:
         name: nuget-packages
+    - name: Check the packages are previews
+      # Fail closed: the stamp and the job condition are two copies of one expression, and a wrong stamp
+      # would push a release-looking version that nuget.org can never take back.
+      env:
+        VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        case "$VERSION" in
+          *-pr[0-9]*) ;;
+          *) echo "::error::refusing to push: '$VERSION' is not a -pr<N> prerelease"; exit 1 ;;
+        esac
+        n=0
+        for f in $(find . -name '*.nupkg'); do
+          case "$f" in
+            *".${VERSION}.nupkg") n=$((n+1)) ;;
+            *) echo "::error::refusing to push: $f is not named for $VERSION"; exit 1 ;;
+          esac
+        done
+        [ "$n" -gt 0 ] || { echo "::error::no packages to push"; exit 1; }
     - name: Push preview packages
       # The key goes in through env:, so it is never part of the script text.
       env:
         NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
       run: dotnet nuget push **/*.nupkg -s nuget.org -k "$NUGET_API_KEY" --skip-duplicate
+    - name: Say which version to pin
+      env:
+        VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        {
+          echo "Preview published: \`$VERSION\`"
+          echo
+          for f in $(find . -name '*.nupkg'); do echo "- $(basename "$f" ".${VERSION}.nupkg")"; done
+          echo
+          echo "nuget.org serves it after a few minutes; a restore may fail NU1102 until then."
+        } >> "$GITHUB_STEP_SUMMARY"

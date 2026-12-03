@@ -32,6 +32,8 @@ needs to plan, build, check and land.
   before they land.
 - Label a Fonts.Lib PR `preview` and CI publishes its packages to nuget.org as `<Major.Minor>.<run><attempt>-pr<N>` (a
   same-repo PR only; nuget.org keeps every prerelease, so label only when a consumer needs one).
+  The run's job summary names the exact version to pin; a restore may fail NU1102 for a few minutes until nuget.org
+  serves it. The label is a convention, not an access gate, and only the `preview` label starts a run from `labeled`.
 
 ## Build and check
 
