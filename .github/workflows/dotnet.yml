@@ -134,13 +134,18 @@ jobs:
         name: nuget-packages
     - name: Check the packages are previews
       # Fail closed: the stamp and the job condition are two copies of one expression, and a wrong stamp
-      # would push a release-looking version that nuget.org can never take back.
+      # would push a release-looking version that nuget.org can never take back. The version must end in
+      # THIS run's PR number, so a stamp that names another PR is refused too.
       env:
         VERSION: ${{ needs.build.outputs.version }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
+        case "$PR_NUMBER" in
+          ''|*[!0-9]*) echo "::error::refusing to push: no numeric pull request number (got '$PR_NUMBER')"; exit 1 ;;
+        esac
         case "$VERSION" in
-          *-pr[0-9]*) ;;
-          *) echo "::error::refusing to push: '$VERSION' is not a -pr<N> prerelease"; exit 1 ;;
+          *-pr"$PR_NUMBER") ;;
+          *) echo "::error::refusing to push: '$VERSION' is not the -pr$PR_NUMBER prerelease"; exit 1 ;;
         esac
         n=0
         for f in $(find . -name '*.nupkg'); do
