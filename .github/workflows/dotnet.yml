@@ -98,13 +98,27 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Trusted publishing (SharpAstro/.github#22): the OIDC token is swapped for a key that lives one hour,
+    # so no long-lived key is stored. nuget.org's policy names this repo and this file, dotnet.yml.
+    permissions:
+      id-token: write
+      contents: read
     steps:
     - name: Download NuGet packages
       uses: actions/download-artifact@v8
       with:
         name: nuget-packages
+    # Right before the push: the key lasts an hour, and one OIDC token buys one key. NUGET_USER is the
+    # nuget.org account that created the policy, not the package owner.
+    - name: NuGet login (OIDC)
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ vars.NUGET_USER }}
     - name: Push NuGet package
-      run: dotnet nuget push **/*.nupkg -s nuget.org -k ${{ secrets.NUGET_API_KEY }}
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: dotnet nuget push **/*.nupkg -s nuget.org -k "$NUGET_API_KEY"
 
   # Preview packages. A consumer flight that needs a change this repo has not released yet pins the
   # prerelease this job publishes (<VersionMajorMinor>.<run><attempt>-pr<N>) while the PR is open, and
@@ -113,7 +127,7 @@ jobs:
   # Opt-in by the 'preview' label, because nuget.org prereleases are permanent: a version can be
   # unlisted but never deleted, and every push to a labelled PR leaves one behind. Label a PR when a
   # consumer needs it, not by habit.
-  # Only for a PR whose head branch is in this repository: a fork PR gets no secrets, and must not try.
+  # Only for a PR whose head branch is in this repository: a fork PR gets no OIDC token, and must not try.
   # The condition is the one the version step uses to stamp the suffix, so a package is pushed here
   # exactly when it was stamped as a preview. The skip-duplicate flag makes a re-run of the same run and
   # attempt harmless. This job cannot fire on a push (the event must be pull_request), and
@@ -123,9 +137,10 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'preview') && github.event.pull_request.head.repo.full_name == github.repository
-    # The label is a convention, not an access gate: anyone who may label a PR starts a push with the org
-    # key, bounded only by the same-repo head test above.
+    # The label is a convention, not an access gate: anyone who may label a PR starts a push through
+    # trusted publishing, bounded only by the same-repo head test above.
     permissions:
+      id-token: write
       contents: read
     steps:
     - name: Download NuGet packages
@@ -155,10 +170,17 @@ jobs:
           esac
         done
         [ "$n" -gt 0 ] || { echo "::error::no packages to push"; exit 1; }
+    # After the check, so a refused push never spends the token. nuget.org may refuse the pull_request
+    # event (its list of banned events is not published); the first labelled PR shows it here.
+    - name: NuGet login (OIDC)
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ vars.NUGET_USER }}
     - name: Push preview packages
       # The key goes in through env:, so it is never part of the script text.
       env:
-        NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       run: dotnet nuget push **/*.nupkg -s nuget.org -k "$NUGET_API_KEY" --skip-duplicate
     - name: Say which version to pin
       env:
