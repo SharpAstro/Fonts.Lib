@@ -3,6 +3,13 @@
 A pure-managed, MIT-licensed C# library for loading and rendering OpenType /
 TrueType fonts.
 
+```bash
+dotnet add package SharpAstro.Fonts
+dotnet add package SharpAstro.Fonts.Shaping   # OpenType text shaping over it
+```
+
+[SharpAstro.Fonts.Shaping](https://www.nuget.org/packages/SharpAstro.Fonts.Shaping) has its own page.
+
 **[Try it in your browser →](https://sharpastro.github.io/Fonts.Lib/)** — the same
 font file, string and pixel size rendered by this library (compiled to WebAssembly)
 and by your browser, one above the other. Source: `src/SharpAstro.Fonts.Web`.
