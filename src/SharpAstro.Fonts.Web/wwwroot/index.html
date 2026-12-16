@@ -8,6 +8,8 @@
     <!-- For agents, who get an empty shell from this page: what it is and where to read about it
          (https://llmstxt.org). Relative, so it follows the base href the publish rewrites. -->
     <link rel="describedby" href="llms.txt" />
+    <!-- With no JavaScript nothing ever starts, so that line gives way to the noscript text in the body. -->
+    <noscript><style>.boot { display: none; }</style></noscript>
     <link rel="preload" id="webassembly" />
     <script type="importmap"></script>
     <style>
@@ -87,6 +89,15 @@
 </head>
 <body>
     <div id="app"><p class="boot">Starting .NET WebAssembly…</p></div>
+
+    <!-- Also what an agent sees: turning HTML into text drops the link element in the head and keeps this. -->
+    <noscript>
+        <p>
+            This page compares SharpAstro.Fonts, a managed C# font library, with your browser's own text rendering.
+            It needs JavaScript and WebAssembly. What the library is and where its documentation is:
+            <a href="llms.txt">llms.txt</a>
+        </p>
+    </noscript>
 
     <div id="blazor-error-ui" style="display:none; position:fixed; bottom:0; left:0; right:0; padding:.8rem 1rem; background:#b91c1c; color:#fff;">
         Something went wrong. <a href="" class="reload" style="color:#fff;">Reload</a>
