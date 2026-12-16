@@ -1,0 +1,17 @@
+# SharpAstro.Fonts
+
+> A managed, MIT-licensed C# library that loads, hints, rasterises and shapes OpenType and TrueType fonts, with no native dependency. This site is its demo: the same font file, string and size drawn by the library and by the browser, one above the other.
+
+- **Packages:** `SharpAstro.Fonts`, and `SharpAstro.Fonts.Shaping` for OpenType text shaping over it.
+- The demo page is a WebAssembly application, so fetching its HTML returns an empty shell. Read the documents below instead.
+- To show someone a comparison, link to the page with a query string, for example `https://sharpastro.github.io/Fonts.Lib/?font=NotoSansArabic-Regular.ttf&size=96&hinted=1`. `font` is one of `NotoSans-Regular.ttf`, `NotoSansArabic-Regular.ttf`, `SourceSans3-Regular.otf`, `DejaVuSans.ttf`, `RobotoFlex.ttf`, `NotoSansThai-Regular.ttf` or `NotoSansJP-Regular.otf`; `text` is the string to draw; `size` is in pixels, from 8 to 160; `hinted` is 0 or 1.
+
+## Documentation
+
+- [SharpAstro.Fonts](https://raw.githubusercontent.com/SharpAstro/Fonts.Lib/HEAD/README.md): supported formats and OpenType tables, hinting, colour glyphs, variable fonts, AutoCAD SHX, and how the rasteriser works
+- [SharpAstro.Fonts.Shaping](https://raw.githubusercontent.com/SharpAstro/Fonts.Lib/HEAD/src/SharpAstro.Fonts.Shaping/README.md): shaping a string into positioned glyphs
+
+## Optional
+
+- [Source](https://github.com/SharpAstro/Fonts.Lib): the repository, including this demo in `src/SharpAstro.Fonts.Web`
+- [The other SharpAstro libraries](https://sharpastro.github.io/llms.txt): rendering, UI, image codecs and the astronomy suite these fonts are used by
