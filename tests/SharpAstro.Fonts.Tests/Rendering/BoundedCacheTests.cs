@@ -1,3 +1,4 @@
+using System.Text;
 using System.Globalization;
 using Shouldly;
 using SharpAstro.Fonts.Rendering;
@@ -101,5 +102,26 @@ public sealed class BoundedCacheTests
 
         wrong.ShouldBe(0, "hits that returned another key's value");
         largest.ShouldBeLessThanOrEqualTo(128, "entries held at any check");
+    }
+
+    [Fact]
+    public void TheRasterizersCachesStayWithinTheirBounds()
+    {
+        // DejaVu Sans has a MATH table, so the stretchy path composes real variants and assemblies.
+        var face = Fixtures.Path(Fixtures.DejaVuSans);
+        using var rasterizer = new ManagedFontRasterizer(cacheRasters: true);
+        var runes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+=()".EnumerateRunes().ToArray();
+        for (var size = 6f; size < 6f + 0.25f * 90; size += 0.25f)
+            foreach (var rune in runes)
+                rasterizer.RasterizeGlyph(face, size, rune);
+        for (var request = 20f; request < 20f + 0.5f * 1200; request += 0.5f)
+            rasterizer.RasterizeStretchyVertical(face, 16f, new Rune('{'), request);
+
+        var (glyphs, glyphBytes, stretchy, stretchyBytes) = rasterizer.RasterCacheSize;
+        glyphs.ShouldBeLessThanOrEqualTo(ManagedFontRasterizer.GlyphRastersKept, "glyph rasters kept, of 5940 asked for");
+        glyphBytes.ShouldBeLessThanOrEqualTo(ManagedFontRasterizer.GlyphRasterBytesKept);
+        stretchy.ShouldBeLessThanOrEqualTo(ManagedFontRasterizer.StretchyRastersKept, "stretched glyphs kept, of 1200 asked for");
+        stretchyBytes.ShouldBeLessThanOrEqualTo(ManagedFontRasterizer.StretchyRasterBytesKept);
+        glyphs.ShouldBeGreaterThan(1000, "the latest glyphs are held");
     }
 }

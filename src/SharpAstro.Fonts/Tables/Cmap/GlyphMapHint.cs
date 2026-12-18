@@ -5,8 +5,8 @@ namespace SharpAstro.Fonts.Tables.Cmap;
 /// use a variety of encoding strategies; this enum picks the cmap-lookup
 /// order that fits the font in question.
 ///
-/// <para>Ported from DIR.Lib's <c>GlyphMapHint</c> — same semantics so calling
-/// code can swap with no behavior change.</para>
+/// <para><see cref="SharpAstro.Fonts.Rendering.ManagedFontRasterizer"/> takes this enum for its char-code
+/// rasterize and glyph identity methods.</para>
 /// </summary>
 public enum GlyphMapHint
 {

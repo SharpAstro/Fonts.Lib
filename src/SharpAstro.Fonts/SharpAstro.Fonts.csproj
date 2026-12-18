@@ -21,6 +21,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SharpAstro.Fonts.Tests" />
+    <!-- DIR.Lib's math tests call ManagedFontRasterizer's test-only hooks (BypassRasterCaches, RasterCacheSize,
+         RasterizeStretchyVerticalWithParts, AssemblyPart, RasterizeStretchyDelimiter, StretchyBound). They stay in
+         DIR.Lib because they need its MathLayout, so those members stay internal and are shown to that assembly. -->
+    <InternalsVisibleTo Include="DIR.Lib.Tests" />
     <!-- First-party shaping satellite (same repo, lockstep versions): parses
          GSUB/GDEF via TryGetTable and reuses the internal BigEndianReader/Tags
          plumbing rather than forcing that IO layer into the public API. -->
