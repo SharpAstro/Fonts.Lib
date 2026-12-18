@@ -6,6 +6,38 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 2.1
+
+The managed glyph rasterizer moves here from DIR.Lib. Additive: a new namespace and new types, nothing existing is
+removed or changed.
+
+New, all in `SharpAstro.Fonts.Rendering` (in this package because they need nothing it does not already carry):
+  * `ManagedFontRasterizer` and its `RasterizerFootprint`: registers fonts from a path or from memory, resolves and
+    rasterizes glyphs (smooth, SDF, MTSDF), by code point, glyph id, Type 1 glyph name or PDF char code.
+  * `GlyphIdentity`, `FontFaceId` and `BoundedCache<TKey, TValue>`.
+  * `RgbaGlyphBitmap`, `SdfGlyphBitmap` and `MtsdfGlyphBitmap`, the results of the rasterizer.
+
+Which was which in DIR.Lib:
+  * DIR.Lib's `GlyphMapHint` is merged into `SharpAstro.Fonts.Tables.Cmap.GlyphMapHint`, with the same values.
+  * DIR.Lib's `GlyphBitmap` is renamed `RgbaGlyphBitmap`, so it cannot be mistaken for
+    `SharpAstro.Fonts.Rasterizer.GlyphBitmap`, which is a different type.
+  * `SdfGlyphBitmap` and `MtsdfGlyphBitmap` keep their names, beside `SdfBitmap` and `MtsdfBitmap`.
+
+Made public here, internal in DIR.Lib: what DIR.Lib's math layout calls, namely the math constants, construction,
+kerning, italics correction and accent attachment queries, `GetVerticalMetrics`, `TryGetMathStyledRune`,
+`RasterizeGlyphTopSnapped` and `TopSnap`, the `RasterizeStretchyVertical` and `RasterizeStretchyDelimiterPair`
+rasterizers, `DelimiterCovers`, `TryDrawGlyphOutline` and `TryGetOpenTypeFont`. The test-only hooks
+(`BypassRasterCaches`, `RasterCacheSize`, `RasterizeStretchyVerticalWithParts`, `AssemblyPart`,
+`RasterizeStretchyDelimiter`, `StretchyBound`) stay internal, and `InternalsVisibleTo` shows them to `DIR.Lib.Tests`,
+whose math tests need DIR.Lib's `MathLayout` and so cannot move here.
+
+Behaviour is unchanged: glyph selection, hinting, pixels, glyph identities and face ids are what DIR.Lib gave, and
+DIR.Lib's rasterizer tests are ported with it.
+
+**To migrate** (DIR.Lib#432 and its consumers): add `using SharpAstro.Fonts.Rendering;` and
+`using SharpAstro.Fonts.Tables.Cmap;` where DIR.Lib's rasterizer types were used, rename `GlyphBitmap` to
+`RgbaGlyphBitmap`, and read `Footprint` in place of `RasterCacheSize`.
+
 ## 2.0
 
 One colour type for the stack, and the blend modes and filters of a vector scene are drawn.

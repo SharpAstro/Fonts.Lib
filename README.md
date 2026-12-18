@@ -174,6 +174,20 @@ Not implemented: Apple kern v1, kern format 2, GPOS lookup types 1/3–9.
 | SVG glyph renderer | `SvgGlyphRenderer`: the glyph as a vector scene, or drawn into an RGBA bitmap |
 | Scene text | `SceneText`: the text of a vector scene (SVG `text`, `tspan`, `textPath`) laid out and turned into glyph outlines, with the fonts and shaping the caller gives |
 
+### Managed glyph rasterizer
+
+`SharpAstro.Fonts.Rendering.ManagedFontRasterizer` turns glyphs of a font into pixels without a native library. Give it
+a font by path (`RasterizeGlyph(path, size, rune)` loads and caches the file) or register bytes under an id of your
+own with `RegisterFontFromMemory`. For a PDF font, `RegisterPdfEncoding` takes the `/Encoding` map (char code to glyph
+name) and `RegisterType1Encoding` the differences of a Type 1 font.
+
+`ResolveGlyphIdentity` says which glyph a code point or char code selects (a `GlyphMapHint` picks the cmap lookup
+order) and returns a `GlyphIdentity`, which stays the same for the same glyph, so it can key a cache. To rasterize, use
+the glyph id (`RasterizeGlyphByGid`), a Type 1 glyph name (`RasterizeGlyphByType1Name`) or a char code
+(`RasterizeGlyphWithCharCode`). A smooth result is an `RgbaGlyphBitmap` of coverage; `RasterizeGlyphSdf` and
+`RasterizeGlyphMtsdf` give an `SdfGlyphBitmap` or `MtsdfGlyphBitmap` for GPU text. Its caches are bounded, and
+`Footprint` says what they hold.
+
 ### PostScript Type 1
 
 | Feature | Notes |
