@@ -146,4 +146,34 @@ public sealed class GlyphTintTests
         Should.Throw<ArgumentException>(() => Night.Apply(new byte[8], new byte[4]));
         Should.Throw<ArgumentException>(() => Night.Apply(new byte[6], new byte[6]));
     }
+
+    [Fact]
+    public void AGlyphWithNoSolidPixel_IsDrawnInBright_WithItsOwnAlpha()
+    {
+        // Every alpha under SolidAlpha: no range to stretch, so flat.
+        var rgba = new byte[] { 0, 0, 0, 100, 255, 255, 255, 50, 10, 200, 30, 0 };
+        var glyph = new RgbaGlyphBitmap(rgba, 3, 1, 0, 0, 3f, IsColored: true);
+
+        var tinted = Night.Apply(glyph).Rgba;
+
+        tinted.ShouldBe(new byte[] { 0xf0, 0, 0, 100, 0xf0, 0, 0, 50, 0xf0, 0, 0, 0 });
+    }
+
+    [Fact]
+    public void OnlyTheLastFewTintsOfAGlyphAreKept_TheOldestIsDropped()
+    {
+        var glyph = new RgbaGlyphBitmap([10, 20, 30, 255, 200, 210, 220, 255], 2, 1, 0, 0, 2f, IsColored: true);
+        var tints = Enumerable.Range(0, GlyphTint.MaxKeptPerGlyph + 1)
+            .Select(n => new GlyphTint(new RGBAColor32(0, 0, 0), new RGBAColor32((byte)(100 + n), 0, 0))).ToArray();
+
+        var first = tints[0].Apply(glyph).Rgba;
+        tints[0].Apply(glyph).Rgba.ShouldBeSameAs(first, "kept while within the cap");
+        foreach (var t in tints.Skip(1))
+        {
+            t.Apply(glyph);
+        }
+
+        tints[0].Apply(glyph).Rgba.ShouldNotBeSameAs(first, "dropped as the oldest");
+        tints[0].Apply(glyph).Rgba.ShouldBe(first, "and made again the same");
+    }
 }
