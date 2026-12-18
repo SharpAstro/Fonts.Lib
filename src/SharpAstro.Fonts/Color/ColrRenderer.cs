@@ -25,7 +25,7 @@ public static class ColrRenderer
     public static ColorBitmap? TryRender(OpenTypeFont font, uint glyphId, float pixelsPerEm)
     {
         if (font.Colr is null) return null;
-        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<Rgba32>();
+        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<RGBAColor32>();
 
         // Generous square surface; we crop after rendering.
         var px = (int)MathF.Ceiling(pixelsPerEm);
@@ -71,7 +71,7 @@ public static class ColrRenderer
     // ---- v0 ----------------------------------------------------------------
 
     private static void RenderLayerV0(OpenTypeFont font, ColrV0Layer layer,
-        ColorBitmap surface, Rgba32[] palette, in Matrix3x2 xform)
+        ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform)
     {
         var color = LookupColor(palette, layer.PaletteIndex, alpha: 1f);
         FillGlyphMask(font, layer.GlyphId, surface, xform, color);
@@ -80,7 +80,7 @@ public static class ColrRenderer
     // ---- v1 paint tree -----------------------------------------------------
 
     private static void RenderPaint(OpenTypeFont font, PaintRef paint,
-        ColorBitmap surface, Rgba32[] palette, in Matrix3x2 xform,
+        ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
         ReadOnlySpan<float> normalizedCoords)
     {
         if (paint.IsNull) return;
@@ -303,7 +303,7 @@ public static class ColrRenderer
     }
 
     private static void RenderPaintGlyph(OpenTypeFont font, PaintGlyphData glyphPaint,
-        ColorBitmap surface, Rgba32[] palette, in Matrix3x2 xform,
+        ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
         ReadOnlySpan<float> normalizedCoords)
     {
         // Resolve the inner paint stripped of transforms — those compose into a
@@ -438,7 +438,7 @@ public static class ColrRenderer
     /// <paramref name="surface"/>. All standard Porter-Duff modes are supported.
     /// </summary>
     private static void RenderComposite(OpenTypeFont font, PaintCompositeData composite,
-        ColorBitmap surface, Rgba32[] palette, in Matrix3x2 xform,
+        ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
         ReadOnlySpan<float> normalizedCoords)
     {
         // Allocate two temporary surfaces the same size as the main surface.
@@ -549,7 +549,7 @@ public static class ColrRenderer
         return new OutlineMask(alpha, clampedX0, clampedY0, maskW, maskH);
     }
 
-    private static Rgba32 SampleFill(PaintRef fill, Vector2 designPos, Rgba32[] palette,
+    private static RGBAColor32 SampleFill(PaintRef fill, Vector2 designPos, RGBAColor32[] palette,
         in Matrix3x2 invFillXform, bool hasFillXform)
     {
         switch (fill.Format)
@@ -590,7 +590,7 @@ public static class ColrRenderer
                 return SampleStops(d.Stops, t, palette, d.Extend);
             }
             default:
-                return new Rgba32(128, 128, 128, 255); // unsupported fill — gray fallback
+                return new RGBAColor32(128, 128, 128, 255); // unsupported fill — gray fallback
         }
     }
 
@@ -661,10 +661,10 @@ public static class ColrRenderer
         return (ang - startRad) / (endRad - startRad);
     }
 
-    private static Rgba32 SampleStops(ColorStop[] stops, float t, Rgba32[] palette, GradientExtend extend)
+    internal static RGBAColor32 SampleStops(ColorStop[] stops, float t, RGBAColor32[] palette, GradientExtend extend)
     {
         if (stops.Length == 0 || float.IsNaN(t))
-            return Rgba32.Transparent;
+            return RGBAColor32.Transparent;
         switch (extend)
         {
             case GradientExtend.Pad: t = Math.Clamp(t, 0f, 1f); break;
@@ -690,20 +690,20 @@ public static class ColrRenderer
                 var s1 = stops[i];
                 var span = s1.StopOffset - s0.StopOffset;
                 var frac = span > 0 ? (t - s0.StopOffset) / span : 0f;
-                return Rgba32.Lerp(
+                return RGBAColor32.LerpTruncated(
                     LookupColor(palette, s0.PaletteIndex, s0.Alpha),
                     LookupColor(palette, s1.PaletteIndex, s1.Alpha),
                     frac);
             }
         }
-        return Rgba32.Transparent;
+        return RGBAColor32.Transparent;
     }
 
     // ---- Helpers -----------------------------------------------------------
 
     /// <summary>Solid fill for v0 / Solid v1 paints.</summary>
     private static void FillGlyphMask(OpenTypeFont font, uint glyphId,
-        ColorBitmap surface, in Matrix3x2 xform, Rgba32 color)
+        ColorBitmap surface, in Matrix3x2 xform, RGBAColor32 color)
     {
         var maskResult = RenderOutlineMask(font, glyphId, surface.Width, surface.Height, xform);
         if (maskResult is not { } mask) return;
@@ -719,12 +719,12 @@ public static class ColrRenderer
     }
 
     /// <summary>0xFFFF means "use foreground color" — we render as opaque black for now.</summary>
-    private static Rgba32 LookupColor(Rgba32[] palette, ushort paletteIndex, float alpha)
+    private static RGBAColor32 LookupColor(RGBAColor32[] palette, ushort paletteIndex, float alpha)
     {
-        Rgba32 c;
-        if (paletteIndex == 0xFFFF) c = Rgba32.Black;
+        RGBAColor32 c;
+        if (paletteIndex == 0xFFFF) c = RGBAColor32.Black;
         else if (paletteIndex < palette.Length) c = palette[paletteIndex];
-        else c = Rgba32.Black;
+        else c = RGBAColor32.Black;
         return c.WithMultipliedAlpha(alpha);
     }
 

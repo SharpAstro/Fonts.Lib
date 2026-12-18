@@ -32,7 +32,7 @@ public static class ColrSvgWriter
     public static string? ToSvg(OpenTypeFont font, uint glyphId, string title = "")
     {
         if (font.Colr is null) return null;
-        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<Rgba32>();
+        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<RGBAColor32>();
 
         var ctx = new EmitContext(font, palette);
 
@@ -230,8 +230,8 @@ public static class ColrSvgWriter
         if (string.IsNullOrEmpty(pathSink.PathData)) return;
         ctx.Body.Append("    <path fill-rule=\"nonzero\" fill=\"").Append(ToHex(color))
                 .Append('"');
-        if (color.A != 255)
-            ctx.Body.AppendFormat(CultureInfo.InvariantCulture, " fill-opacity=\"{0:0.###}\"", color.A / 255f);
+        if (color.Alpha != 255)
+            ctx.Body.AppendFormat(CultureInfo.InvariantCulture, " fill-opacity=\"{0:0.###}\"", color.Alpha / 255f);
         ctx.Body.Append(" d=\"").Append(pathSink.PathData).Append("\"/>\n");
     }
 
@@ -245,7 +245,7 @@ public static class ColrSvgWriter
             {
                 var d = fill.AsSolid();
                 var color = LookupColor(ctx.Palette, d.PaletteIndex);
-                var alpha = (color.A / 255f) * d.Alpha;
+                var alpha = (color.Alpha / 255f) * d.Alpha;
                 var fa = alpha < 0.999f
                     ? string.Create(CultureInfo.InvariantCulture, $" fill-opacity=\"{alpha:0.###}\"")
                     : "";
@@ -327,7 +327,7 @@ public static class ColrSvgWriter
         foreach (var s in stops)
         {
             var color = LookupColor(ctx.Palette, s.PaletteIndex);
-            var alpha = (color.A / 255f) * s.Alpha;
+            var alpha = (color.Alpha / 255f) * s.Alpha;
             ctx.Defs.AppendFormat(CultureInfo.InvariantCulture,
                 "      <stop offset=\"{0:0.###}\" stop-color=\"{1}\" stop-opacity=\"{2:0.###}\"/>\n",
                 s.StopOffset, ToHex(color), alpha);
@@ -343,14 +343,14 @@ public static class ColrSvgWriter
         _                      => "pad",
     };
 
-    private static Rgba32 LookupColor(Rgba32[] palette, ushort index)
+    private static RGBAColor32 LookupColor(RGBAColor32[] palette, ushort index)
     {
-        if (index == 0xFFFF) return Rgba32.Black;
-        return index < palette.Length ? palette[index] : Rgba32.Black;
+        if (index == 0xFFFF) return RGBAColor32.Black;
+        return index < palette.Length ? palette[index] : RGBAColor32.Black;
     }
 
-    private static string ToHex(Rgba32 c)
-        => string.Create(CultureInfo.InvariantCulture, $"#{c.R:X2}{c.G:X2}{c.B:X2}");
+    private static string ToHex(RGBAColor32 c)
+        => string.Create(CultureInfo.InvariantCulture, $"#{c.Red:X2}{c.Green:X2}{c.Blue:X2}");
 
     private static string Wrap(string body, string defs,
         int xMin, int yMin, int xMax, int yMax, string title)
@@ -382,12 +382,12 @@ public static class ColrSvgWriter
     private sealed class EmitContext
     {
         public OpenTypeFont Font { get; }
-        public Rgba32[] Palette { get; }
+        public RGBAColor32[] Palette { get; }
         public StringBuilder Body { get; } = new(2048);
         public StringBuilder Defs { get; } = new(512);
         public int NextId;
 
-        public EmitContext(OpenTypeFont font, Rgba32[] palette)
+        public EmitContext(OpenTypeFont font, RGBAColor32[] palette)
         { Font = font; Palette = palette; }
     }
 

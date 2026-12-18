@@ -32,12 +32,12 @@ public sealed class ColorBitmap
     /// Source-over blend a single pixel with non-premultiplied color and a
     /// per-pixel coverage in [0,255]. Convenience for paint renderers.
     /// </summary>
-    internal void BlendOver(int x, int y, Rgba32 color, byte coverage)
+    internal void BlendOver(int x, int y, RGBAColor32 color, byte coverage)
     {
         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height || coverage == 0)
             return;
 
-        var srcA = (color.A * coverage + 127) / 255;
+        var srcA = (color.Alpha * coverage + 127) / 255;
         if (srcA == 0) return;
 
         var i = (y * Width + x) * 4;
@@ -48,9 +48,9 @@ public sealed class ColorBitmap
 
         // Standard SVG/CSS source-over with non-premultiplied alpha.
         var inv = 255 - srcA;
-        Pixels[i]     = (byte)((color.R * srcA + dstR * inv + 127) / 255);
-        Pixels[i + 1] = (byte)((color.G * srcA + dstG * inv + 127) / 255);
-        Pixels[i + 2] = (byte)((color.B * srcA + dstB * inv + 127) / 255);
+        Pixels[i]     = (byte)((color.Red * srcA + dstR * inv + 127) / 255);
+        Pixels[i + 1] = (byte)((color.Green * srcA + dstG * inv + 127) / 255);
+        Pixels[i + 2] = (byte)((color.Blue * srcA + dstB * inv + 127) / 255);
         Pixels[i + 3] = (byte)Math.Min(255, srcA + (dstA * inv + 127) / 255);
     }
 }

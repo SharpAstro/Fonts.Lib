@@ -24,10 +24,10 @@ public sealed class SvgGlyphBrowserTests
     private const int PenX = SvgGlyphFirefoxTests.PenX, Baseline = SvgGlyphFirefoxTests.Baseline;
 
     /// <summary>The text colour and the palette each row of cases is drawn with.</summary>
-    private static readonly (Rgba32 Colour, int Palette)[] Rows =
+    private static readonly (RGBAColor32 Colour, int Palette)[] Rows =
     [
-        (new Rgba32(0, 0, 0, 255), 0),
-        (new Rgba32(0xD0, 0x20, 0x40, 255), 1),
+        (new RGBAColor32(0, 0, 0, 255), 0),
+        (new RGBAColor32(0xD0, 0x20, 0x40, 255), 1),
     ];
 
     public static TheoryData<char, int, string> Cells

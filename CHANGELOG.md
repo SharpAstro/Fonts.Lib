@@ -6,6 +6,19 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.0
+
+The colour type is `RGBAColor32` (SharpAstro.Codecs.Abstractions, namespace `SharpAstro.Raster`), the stack's one
+colour type since Codecs 4.0, which removed the scene's `Rgba32`. Breaking for a binary: every member that took or
+gave an `Rgba32` (`CpalTable.GetColor` and `GetPalette`, `SvgGlyphRenderer`'s foreground, the COLR renderer) takes
+or gives an `RGBAColor32`. A caller that passed DIR.Lib's `RGBAColor32` through the old implicit conversion compiles
+unchanged; one that named `Rgba32` or its `.R`/`.G`/`.B`/`.A` renames them (`.Red`/`.Green`/`.Blue`/`.Alpha`).
+
+Nothing draws differently: a COLR gradient interpolates with `RGBAColor32.LerpTruncated`, which is `Rgba32.Lerp`
+moved (t held to 0..1, channels rounded toward zero), and `Transparent`, `Black` and `WithMultipliedAlpha` give the
+values they gave. `ColrGradientStopTests` pins that rounding: with the interpolation switched to round to nearest,
+every other test here still passed. Takes SharpAstro.Png, .Vector and .Svg 4.0.
+
 ## 2.1
 
 The managed glyph rasterizer moves here from DIR.Lib. Additive: a new namespace and new types, nothing existing is

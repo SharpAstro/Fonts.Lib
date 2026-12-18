@@ -69,7 +69,7 @@ public sealed class SvgGlyphFirefoxTests
         int column = Array.FindIndex(FirefoxCases, one => one.Letter == letter);
         byte[] theirs = Cell(committed, 4, CellHeight, column, 0, FirefoxCases.Length);
         // Black text and no palette: what Firefox gives a glyph (see the remarks).
-        byte[] ours = OurCell(letter, new Rgba32(0, 0, 0, 255), palette: -1);
+        byte[] ours = OurCell(letter, new RGBAColor32(0, 0, 0, 255), palette: -1);
         Compare($"'{letter}' ({about})", ours, theirs);
     }
 
@@ -138,7 +138,7 @@ public sealed class SvgGlyphFirefoxTests
     }
 
     /// <summary>Our drawing of one cell: the glyph rendered from the font and put down at the pen, over white. RGB.</summary>
-    internal static byte[] OurCell(char letter, Rgba32 colour, int palette)
+    internal static byte[] OurCell(char letter, RGBAColor32 colour, int palette)
     {
         byte[] rgb = new byte[CellWidth * CellHeight * 3];
         rgb.AsSpan().Fill(255);

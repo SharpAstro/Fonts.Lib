@@ -19,13 +19,13 @@ public sealed class SvgGlyphTests
     private static OpenTypeFont FontWith(params (ushort First, ushort Last, byte[] Document)[] records) =>
         OpenTypeFont.Load(SyntheticSvgFont.WithTables(DejaVu, ("SVG ", SyntheticSvgFont.SvgTable(records))));
 
-    private static Rgba32 At(ColorBitmap bitmap, int x, int y)
+    private static RGBAColor32 At(ColorBitmap bitmap, int x, int y)
     {
         // x from the pen, y from the baseline with up negative: the glyph's own pixel grid.
         int column = x - bitmap.Left, row = y + bitmap.Top;
-        if (column < 0 || row < 0 || column >= bitmap.Width || row >= bitmap.Height) return Rgba32.Transparent;
+        if (column < 0 || row < 0 || column >= bitmap.Width || row >= bitmap.Height) return RGBAColor32.Transparent;
         ReadOnlySpan<byte> p = bitmap.Pixels.AsSpan((row * bitmap.Width + column) * 4, 4);
-        return new Rgba32(p[0], p[1], p[2], p[3]);
+        return new RGBAColor32(p[0], p[1], p[2], p[3]);
     }
 
     // ---- The table ------------------------------------------------------------------------------------------------
@@ -163,11 +163,11 @@ public sealed class SvgGlyphTests
 
         ColorBitmap bitmap = font.RenderColor(36, 204.8f).ShouldNotBeNull();
         (bitmap.Left, bitmap.Top, bitmap.Width, bitmap.Height).ShouldBe((20, 50, 30, 60));
-        At(bitmap, 20, -50).ShouldBe(new Rgba32(0xC0, 0x20, 0x40, 255));
-        At(bitmap, 49, -1).ShouldBe(new Rgba32(0xC0, 0x20, 0x40, 255));
-        At(bitmap, 20, 0).ShouldBe(new Rgba32(0x00, 0x60, 0xC0, 255));
-        At(bitmap, 29, 9).ShouldBe(new Rgba32(0x00, 0x60, 0xC0, 255));
-        At(bitmap, 30, 0).A.ShouldBe((byte)0);
+        At(bitmap, 20, -50).ShouldBe(new RGBAColor32(0xC0, 0x20, 0x40, 255));
+        At(bitmap, 49, -1).ShouldBe(new RGBAColor32(0xC0, 0x20, 0x40, 255));
+        At(bitmap, 20, 0).ShouldBe(new RGBAColor32(0x00, 0x60, 0xC0, 255));
+        At(bitmap, 29, 9).ShouldBe(new RGBAColor32(0x00, 0x60, 0xC0, 255));
+        At(bitmap, 30, 0).Alpha.ShouldBe((byte)0);
 
         // The scene is the same thing before it is drawn: font units, y down.
         VectorScene scene = SvgGlyphRenderer.TryReadScene(font, 36).ShouldNotBeNull();
@@ -187,8 +187,8 @@ public sealed class SvgGlyphTests
             $"<svg {Xmlns} id=\"glyph36\"><path d=\"M 320 -960 L 960 -960\" stroke=\"#204060\" stroke-width=\"640\"/></svg>")));
         ColorBitmap bitmap = font.RenderColor(36, 64).ShouldNotBeNull();
         (bitmap.Left, bitmap.Top, bitmap.Width, bitmap.Height).ShouldBe((10, 40, 20, 20));
-        At(bitmap, 10, -40).ShouldBe(new Rgba32(0x20, 0x40, 0x60, 255));
-        At(bitmap, 29, -21).ShouldBe(new Rgba32(0x20, 0x40, 0x60, 255));
+        At(bitmap, 10, -40).ShouldBe(new RGBAColor32(0x20, 0x40, 0x60, 255));
+        At(bitmap, 29, -21).ShouldBe(new RGBAColor32(0x20, 0x40, 0x60, 255));
     }
 
     [Fact]
@@ -196,11 +196,11 @@ public sealed class SvgGlyphTests
     {
         OpenTypeFont font = FontWith((36, 36, SyntheticSvgFont.Utf8(
             $"<svg {Xmlns} id=\"glyph36\"><rect y=\"-640\" width=\"640\" height=\"640\" fill=\"currentColor\"/></svg>")));
-        At(font.RenderColor(36, 64).ShouldNotBeNull(), 5, -5).ShouldBe(new Rgba32(0, 0, 0, 255));
-        At(SvgGlyphRenderer.TryRender(font, 36, 64).ShouldNotBeNull(), 5, -5).ShouldBe(new Rgba32(0, 0, 0, 255));
-        At(SvgGlyphRenderer.TryRender(font, 36, 64, new Rgba32(10, 200, 30, 255)).ShouldNotBeNull(), 5, -5).ShouldBe(new Rgba32(10, 200, 30, 255));
+        At(font.RenderColor(36, 64).ShouldNotBeNull(), 5, -5).ShouldBe(new RGBAColor32(0, 0, 0, 255));
+        At(SvgGlyphRenderer.TryRender(font, 36, 64).ShouldNotBeNull(), 5, -5).ShouldBe(new RGBAColor32(0, 0, 0, 255));
+        At(SvgGlyphRenderer.TryRender(font, 36, 64, new RGBAColor32(10, 200, 30, 255)).ShouldNotBeNull(), 5, -5).ShouldBe(new RGBAColor32(10, 200, 30, 255));
         // A text colour that is itself half transparent stays so.
-        At(SvgGlyphRenderer.TryRender(font, 36, 64, new Rgba32(10, 200, 30, 128)).ShouldNotBeNull(), 5, -5).ShouldBe(new Rgba32(10, 200, 30, 128));
+        At(SvgGlyphRenderer.TryRender(font, 36, 64, new RGBAColor32(10, 200, 30, 128)).ShouldNotBeNull(), 5, -5).ShouldBe(new RGBAColor32(10, 200, 30, 128));
     }
 
     [Fact]
@@ -213,20 +213,20 @@ public sealed class SvgGlyphTests
             "<rect x=\"320\" y=\"-320\" width=\"320\" height=\"320\" fill=\"var(--color1, #00aab3)\"/>" +
             "<rect x=\"640\" y=\"-320\" width=\"320\" height=\"320\" fill=\"var(--color2, #808080)\"/></svg>");
         byte[] cpal = SyntheticSvgFont.CpalTable(
-            [new Rgba32(0x8B, 0x00, 0x00, 255), new Rgba32(0x00, 0xAA, 0xB3, 0x40)],
-            [new Rgba32(0x80, 0x00, 0x80, 255), new Rgba32(0xD6, 0x70, 0xDA, 255)]);
+            [new RGBAColor32(0x8B, 0x00, 0x00, 255), new RGBAColor32(0x00, 0xAA, 0xB3, 0x40)],
+            [new RGBAColor32(0x80, 0x00, 0x80, 255), new RGBAColor32(0xD6, 0x70, 0xDA, 255)]);
         byte[] svg = SyntheticSvgFont.SvgTable((36, 36, document));
         OpenTypeFont font = OpenTypeFont.Load(SyntheticSvgFont.WithTables(DejaVu, ("SVG ", svg), ("CPAL", cpal)));
         font.HasColorGlyphs.ShouldBeFalse("there is a palette and no COLR");
 
         ColorBitmap first = font.RenderColor(36, 64).ShouldNotBeNull();
-        At(first, 5, -5).ShouldBe(new Rgba32(0x8B, 0x00, 0x00, 255));
-        At(first, 15, -5).ShouldBe(new Rgba32(0x00, 0xAA, 0xB3, 0x40));         // the entry's alpha comes with it
-        At(first, 25, -5).ShouldBe(new Rgba32(0x80, 0x80, 0x80, 255));          // no such entry: the fallback
+        At(first, 5, -5).ShouldBe(new RGBAColor32(0x8B, 0x00, 0x00, 255));
+        At(first, 15, -5).ShouldBe(new RGBAColor32(0x00, 0xAA, 0xB3, 0x40));         // the entry's alpha comes with it
+        At(first, 25, -5).ShouldBe(new RGBAColor32(0x80, 0x80, 0x80, 255));          // no such entry: the fallback
 
         ColorBitmap second = SvgGlyphRenderer.TryRender(font, 36, 64, paletteIndex: 1).ShouldNotBeNull();
-        At(second, 5, -5).ShouldBe(new Rgba32(0x80, 0x00, 0x80, 255));
-        At(second, 15, -5).ShouldBe(new Rgba32(0xD6, 0x70, 0xDA, 255));
+        At(second, 5, -5).ShouldBe(new RGBAColor32(0x80, 0x00, 0x80, 255));
+        At(second, 15, -5).ShouldBe(new RGBAColor32(0xD6, 0x70, 0xDA, 255));
 
         // A palette the font does not have, and a font with no palette at all: the fallbacks.
         foreach (ColorBitmap none in (ColorBitmap[])
@@ -236,8 +236,8 @@ public sealed class SvgGlyphTests
                 OpenTypeFont.Load(SyntheticSvgFont.WithTables(DejaVu, ("SVG ", svg))).RenderColor(36, 64).ShouldNotBeNull(),
             ])
         {
-            At(none, 5, -5).ShouldBe(new Rgba32(0x00, 0x00, 0x8B, 255));
-            At(none, 15, -5).ShouldBe(new Rgba32(0x00, 0xAA, 0xB3, 255));
+            At(none, 5, -5).ShouldBe(new RGBAColor32(0x00, 0x00, 0x8B, 255));
+            At(none, 15, -5).ShouldBe(new RGBAColor32(0x00, 0xAA, 0xB3, 255));
         }
     }
 
@@ -280,7 +280,7 @@ public sealed class SvgGlyphTests
         ColorBitmap bitmap = font.RenderColor(36, 32).ShouldNotBeNull();
         bitmap.Width.ShouldBeInRange(64, 204);
         bitmap.Height.ShouldBeInRange(64, 204);
-        At(bitmap, 0, 0).ShouldBe(new Rgba32(0x12, 0x34, 0x56, 255));
+        At(bitmap, 0, 0).ShouldBe(new RGBAColor32(0x12, 0x34, 0x56, 255));
 
         // And sizes that are not sizes draw nothing, where they might have asked for an array.
         foreach (float size in (float[])[0, -5, float.NaN, float.PositiveInfinity]) SvgGlyphRenderer.TryRender(font, 36, size).ShouldBeNull();
@@ -334,7 +334,7 @@ public sealed class SvgGlyphTests
         plain.RenderColor(without, 32).ShouldBeNull();
         ColorBitmap svg = both.RenderColor(without, 32).ShouldNotBeNull();
         (svg.Left, svg.Top, svg.Width, svg.Height).ShouldBe((0, 32, 32, 32));
-        At(svg, 16, -16).ShouldBe(new Rgba32(0xFE, 0x01, 0xDC, 255));
+        At(svg, 16, -16).ShouldBe(new RGBAColor32(0xFE, 0x01, 0xDC, 255));
     }
 
     [Fact]

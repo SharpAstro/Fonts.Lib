@@ -131,9 +131,9 @@ internal static class SceneFilters
 
     private static float ToSrgb(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1f / 2.4f) - 0.055f;
 
-    private static Vector4 Premultiplied(Rgba32 colour, bool linear)
+    private static Vector4 Premultiplied(RGBAColor32 colour, bool linear)
     {
-        float r = colour.R / 255f, g = colour.G / 255f, b = colour.B / 255f, a = colour.A / 255f;
+        float r = colour.Red / 255f, g = colour.Green / 255f, b = colour.Blue / 255f, a = colour.Alpha / 255f;
         if (linear) (r, g, b) = (ToLinear(r), ToLinear(g), ToLinear(b));
         return new Vector4(r * a, g * a, b * a, a);
     }

@@ -660,7 +660,7 @@ public static class SceneRasterizer
         }
     }
 
-    private static Vector4 ToVector(Rgba32 c) => new(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
+    private static Vector4 ToVector(RGBAColor32 c) => new(c.Red / 255f, c.Green / 255f, c.Blue / 255f, c.Alpha / 255f);
 
     /// <summary>
     /// The colour at an offset: the extend rule, then a straight blend of the two stops around it, channels and alpha
