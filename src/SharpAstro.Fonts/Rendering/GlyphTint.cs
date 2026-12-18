@@ -11,7 +11,8 @@ namespace SharpAstro.Fonts.Rendering;
 /// <remarks>
 /// The stretch is what keeps a glyph readable: without it a dark emoji comes out murky, and a silhouette in one colour loses what is inside the
 /// outline (the arrows on a tile, a clock's hands). A glyph whose solid pixels are all about as bright (a range under <see cref="FlatRange"/>
-/// of the whole) is drawn in <see cref="Bright"/>. Hue says nothing in a tinted glyph: a red and a green disc come out alike, which is the point
+/// of the whole) is drawn in <see cref="Bright"/>; so is one with no solid pixel at all (a hairline glyph at a small size, every alpha under
+/// <see cref="SolidAlpha"/>), which has no range to stretch. Hue says nothing in a tinted glyph: a red and a green disc come out alike, which is the point
 /// of a one-hue palette.
 /// </remarks>
 /// <param name="Dark">The colour of the glyph's darkest solid pixels.</param>
@@ -91,7 +92,13 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
     // RGBAColor32.Luminance in whole numbers: the same weights, rounded to nearest, without a colour made per pixel.
     private static int Luma(byte r, byte g, byte b) => (299 * r + 587 * g + 114 * b + 500) / 1000;
 
-    // The tinted pixels of one glyph bitmap: one tint at a time in practice (a window is in its night palette or not), a short list in any case.
+    /// <summary>
+    /// How many tints' pixels are kept per glyph bitmap: the oldest is dropped past it, so a renderer that fades a tint colour costs a copy
+    /// per frame only briefly, and the memory held beside a glyph cache's own budget stays bounded.
+    /// </summary>
+    public const int MaxKeptPerGlyph = 4;
+
+    // The tinted pixels of one glyph bitmap: one tint at a time in practice (a window is in its night palette or not), at most MaxKeptPerGlyph.
     private sealed class Tinted
     {
         private readonly List<(GlyphTint Tint, byte[] Rgba)> _byTint = [];
@@ -109,6 +116,10 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
                 }
                 var made = new byte[rgba.Length];
                 tint.Apply(rgba, made);
+                if (_byTint.Count >= MaxKeptPerGlyph)
+                {
+                    _byTint.RemoveAt(0);
+                }
                 _byTint.Add((tint, made));
                 return made;
             }
