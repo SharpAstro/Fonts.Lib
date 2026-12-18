@@ -73,7 +73,8 @@ public sealed class WhitespaceAdvanceTests : IDisposable
     public void TheAdvanceIsTheFontsOwn_ReadStraightFromHmtx()
     {
         _rasterizer.TryGetOpenTypeFont(FontPath, out var font).ShouldBeTrue();
-        var expected = font.Hmtx!.GetAdvanceWidth(SpaceGid) * Size / font.UnitsPerEm;
+        var hmtx = font.Hmtx.ShouldNotBeNull("DejaVuSans carries an hmtx table");
+        var expected = hmtx.GetAdvanceWidth(SpaceGid) * Size / font.UnitsPerEm;
 
         _rasterizer.RasterizeGlyphMtsdfByGid(FontPath, Size, SpaceGid).AdvanceX
             .ShouldBe(expected, tolerance: 0.001f);
