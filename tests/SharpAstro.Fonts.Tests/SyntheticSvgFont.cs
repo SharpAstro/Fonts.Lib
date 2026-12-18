@@ -107,7 +107,7 @@ internal static class SyntheticSvgFont
     }
 
     /// <summary>A version 0 'CPAL' table: every palette the same length, colours stored B, G, R, A.</summary>
-    public static byte[] CpalTable(params Rgba32[][] palettes)
+    public static byte[] CpalTable(params RGBAColor32[][] palettes)
     {
         int entries = palettes[0].Length, records = entries * palettes.Length, header = 12 + palettes.Length * 2;
         byte[] table = new byte[header + records * 4];
@@ -120,9 +120,9 @@ internal static class SyntheticSvgFont
             BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(12 + p * 2), (ushort)(p * entries));
             for (int i = 0; i < entries; i++)
             {
-                Rgba32 c = palettes[p][i];
-                (table[header + (p * entries + i) * 4], table[header + (p * entries + i) * 4 + 1]) = (c.B, c.G);
-                (table[header + (p * entries + i) * 4 + 2], table[header + (p * entries + i) * 4 + 3]) = (c.R, c.A);
+                RGBAColor32 c = palettes[p][i];
+                (table[header + (p * entries + i) * 4], table[header + (p * entries + i) * 4 + 1]) = (c.Blue, c.Green);
+                (table[header + (p * entries + i) * 4 + 2], table[header + (p * entries + i) * 4 + 3]) = (c.Red, c.Alpha);
             }
         }
         return table;

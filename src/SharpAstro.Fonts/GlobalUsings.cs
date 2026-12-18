@@ -1,4 +1,5 @@
-// One colour type for the stack: the scene's, from SharpAstro.Vector. Fonts.Lib had its own of the same shape
-// (SharpAstro.Fonts.Color.Rgba32) until 2.0. The alias keeps this assembly's files, most of which do not import
-// SharpAstro.VectorGraphics (its GradientExtend would be ambiguous with the COLR one), reading as they did.
-global using Rgba32 = SharpAstro.VectorGraphics.Rgba32;
+// One colour type for the stack: RGBAColor32 (SharpAstro.Codecs.Abstractions, namespace SharpAstro.Raster) since
+// Codecs 4.0, which removed the scene's Rgba32. Fonts.Lib had its own of the same shape (SharpAstro.Fonts.Color.Rgba32)
+// until 2.0 and used the scene's until 3.0. Only RGBAColor32 is in this namespace here (the Raster package is not
+// referenced), so importing it clashes with nothing.
+global using SharpAstro.Raster;

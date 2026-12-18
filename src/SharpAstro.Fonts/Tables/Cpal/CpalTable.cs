@@ -16,9 +16,9 @@ public sealed class CpalTable
     public ushort NumPalettes { get; }
     public ushort NumPaletteEntries { get; }
     /// <summary>palettes[i][j] — j-th color of i-th palette.</summary>
-    private readonly Rgba32[][] _palettes;
+    private readonly RGBAColor32[][] _palettes;
 
-    private CpalTable(ushort numPalettes, ushort numEntries, Rgba32[][] palettes)
+    private CpalTable(ushort numPalettes, ushort numEntries, RGBAColor32[][] palettes)
     {
         NumPalettes = numPalettes;
         NumPaletteEntries = numEntries;
@@ -27,17 +27,17 @@ public sealed class CpalTable
 
     /// <summary>
     /// Get one color from the palette. Out-of-range indices return
-    /// <see cref="Rgba32.Black"/> (matches FreeType's fallback).
+    /// <see cref="RGBAColor32.Black"/> (matches FreeType's fallback).
     /// </summary>
-    public Rgba32 GetColor(int paletteIndex, int colorIndex)
+    public RGBAColor32 GetColor(int paletteIndex, int colorIndex)
     {
-        if ((uint)paletteIndex >= (uint)_palettes.Length) return Rgba32.Black;
+        if ((uint)paletteIndex >= (uint)_palettes.Length) return RGBAColor32.Black;
         var pal = _palettes[paletteIndex];
-        if ((uint)colorIndex >= (uint)pal.Length) return Rgba32.Black;
+        if ((uint)colorIndex >= (uint)pal.Length) return RGBAColor32.Black;
         return pal[colorIndex];
     }
 
-    public ReadOnlySpan<Rgba32> GetPalette(int paletteIndex)
+    public ReadOnlySpan<RGBAColor32> GetPalette(int paletteIndex)
         => paletteIndex >= 0 && paletteIndex < _palettes.Length
             ? _palettes[paletteIndex]
             : [];
@@ -56,7 +56,7 @@ public sealed class CpalTable
             paletteIndices[i] = r.ReadUInt16();
 
         // Color records: BGRA bytes.
-        var records = new Rgba32[numColorRecords];
+        var records = new RGBAColor32[numColorRecords];
         var cr = new BigEndianReader(data, (int)firstColorOffset);
         for (var i = 0; i < numColorRecords; i++)
         {
@@ -64,14 +64,14 @@ public sealed class CpalTable
             var g = cr.ReadByte();
             var rd = cr.ReadByte();
             var a = cr.ReadByte();
-            records[i] = new Rgba32(rd, g, b, a);
+            records[i] = new RGBAColor32(rd, g, b, a);
         }
 
-        var palettes = new Rgba32[numPalettes][];
+        var palettes = new RGBAColor32[numPalettes][];
         for (var i = 0; i < numPalettes; i++)
         {
             var start = paletteIndices[i];
-            var pal = new Rgba32[numEntries];
+            var pal = new RGBAColor32[numEntries];
             for (var j = 0; j < numEntries && start + j < records.Length; j++)
                 pal[j] = records[start + j];
             palettes[i] = pal;

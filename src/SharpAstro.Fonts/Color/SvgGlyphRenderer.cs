@@ -40,18 +40,18 @@ public static class SvgGlyphRenderer
     /// <param name="glyphId">The glyph.</param>
     /// <param name="foreground">What <c>currentColor</c> is: the colour of the text. Black when not given.</param>
     /// <param name="paletteIndex">Which 'CPAL' palette the glyph's <c>var(--colorN)</c> read. A font without one, or an index it does not have, leaves them to their fallbacks.</param>
-    public static VectorScene? TryReadScene(OpenTypeFont font, uint glyphId, Rgba32? foreground = null, int paletteIndex = 0)
+    public static VectorScene? TryReadScene(OpenTypeFont font, uint glyphId, RGBAColor32? foreground = null, int paletteIndex = 0)
     {
         ArgumentNullException.ThrowIfNull(font);
         if (font.Svg is not { } table || !table.TryGetDocument(glyphId, out ReadOnlyMemory<byte> document)) return null;
 
-        Rgba32 text = foreground ?? Rgba32.Black;
+        RGBAColor32 text = foreground ?? RGBAColor32.Black;
         var options = new SvgReadOptions
         {
             ElementId = "glyph" + glyphId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ViewportWidth = font.UnitsPerEm,
             ViewportHeight = font.UnitsPerEm,
-            CurrentColor = new SharpAstro.VectorGraphics.Rgba32(text.R, text.G, text.B, text.A),
+            CurrentColor = text,
             CustomProperties = PaletteProperties(font, paletteIndex),
         };
         try
@@ -84,7 +84,7 @@ public static class SvgGlyphRenderer
     /// <param name="paletteIndex">Which 'CPAL' palette the glyph's <c>var(--colorN)</c> read.</param>
     /// <param name="decodeImage">Decodes pictures embedded in the glyph; null for <see cref="SceneRasterizer.DecodePng"/>, which reads PNG alone.</param>
     public static ColorBitmap? TryRender(OpenTypeFont font, uint glyphId, float pixelsPerEm,
-        Rgba32? foreground = null, int paletteIndex = 0, SceneImageDecoder? decodeImage = null)
+        RGBAColor32? foreground = null, int paletteIndex = 0, SceneImageDecoder? decodeImage = null)
     {
         if (!(pixelsPerEm > 0) || !float.IsFinite(pixelsPerEm)) return null;
         if (TryReadScene(font, glyphId, foreground, paletteIndex) is not { } scene) return null;
@@ -108,13 +108,13 @@ public static class SvgGlyphRenderer
     private static Dictionary<string, string>? PaletteProperties(OpenTypeFont font, int paletteIndex)
     {
         if (font.Cpal is not { } cpal) return null;
-        ReadOnlySpan<Rgba32> palette = cpal.GetPalette(paletteIndex);
+        ReadOnlySpan<RGBAColor32> palette = cpal.GetPalette(paletteIndex);
         if (palette.IsEmpty) return null;
         var properties = new Dictionary<string, string>(palette.Length, StringComparer.Ordinal);
         for (int i = 0; i < palette.Length; i++)
         {
-            Rgba32 c = palette[i];
-            properties[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"--color{i}")] = $"#{c.R:x2}{c.G:x2}{c.B:x2}{c.A:x2}";
+            RGBAColor32 c = palette[i];
+            properties[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"--color{i}")] = $"#{c.Red:x2}{c.Green:x2}{c.Blue:x2}{c.Alpha:x2}";
         }
         return properties;
     }

@@ -16,7 +16,7 @@ internal static class SvgGlyphFont
         "<stop offset=\"0%\" stop-color=\"darkblue\"/><stop offset=\"100%\" stop-color=\"#00aab3\"/></linearGradient>";
 
     /// <summary>The two palettes: three entries each, the third of the first half transparent.</summary>
-    public static readonly Rgba32[][] Palettes =
+    public static readonly RGBAColor32[][] Palettes =
     [
         [new(0xC0, 0x20, 0x20, 255), new(0x20, 0x60, 0xC0, 255), new(0x10, 0x90, 0x30, 128)],
         [new(0x80, 0x00, 0x80, 255), new(0xDA, 0x70, 0xD6, 255), new(0xE0, 0x90, 0x00, 255)],
@@ -166,7 +166,7 @@ internal static class SvgGlyphFont
     /// (<paramref name="penX"/>, <paramref name="baseline"/>) of a <paramref name="width"/> x <paramref name="height"/>
     /// picture, at <paramref name="pixelsPerEm"/>.
     /// </summary>
-    public static string EquivalentDocument(char letter, int width, int height, int penX, int baseline, float pixelsPerEm, Rgba32 colour, int palette)
+    public static string EquivalentDocument(char letter, int width, int height, int penX, int baseline, float pixelsPerEm, RGBAColor32 colour, int palette)
     {
         XNamespace svg = "http://www.w3.org/2000/svg", xlink = "http://www.w3.org/1999/xlink";
         XElement root = XDocument.Parse(DocumentOf(letter)).Root!;
@@ -186,13 +186,13 @@ internal static class SvgGlyphFont
             inner.Add(new XElement(svg + "defs", root.Nodes()), new XElement(svg + "use", new XAttribute(xlink + "href", "#" + id)));
         }
 
-        string style = $"color: #{colour.R:x2}{colour.G:x2}{colour.B:x2};";
+        string style = $"color: #{colour.Red:x2}{colour.Green:x2}{colour.Blue:x2};";
         if (palette >= 0)
         {
             for (int i = 0; i < Palettes[palette].Length; i++)
             {
-                Rgba32 c = Palettes[palette][i];
-                style += $" --color{i}: #{c.R:x2}{c.G:x2}{c.B:x2}{c.A:x2};";
+                RGBAColor32 c = Palettes[palette][i];
+                style += $" --color{i}: #{c.Red:x2}{c.Green:x2}{c.Blue:x2}{c.Alpha:x2};";
             }
         }
         var outer = new XElement(svg + "svg",

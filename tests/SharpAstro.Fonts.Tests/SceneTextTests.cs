@@ -240,7 +240,7 @@ public sealed class SceneTextTests
         VectorShape[] shapes = Shapes("<text y=\"100\" font-size=\"50\" fill=\"#102030\" text-decoration=\"underline overline line-through\">H<tspan fill=\"red\">H</tspan></text>");
         // Under and over the glyphs first, then the two spans, then the line through them.
         shapes.Length.ShouldBe(4);
-        shapes.Select(shape => ((SolidPaint)shape.Fill!.Paint).Color.R).ShouldBe([(byte)0x10, (byte)0x10, (byte)255, (byte)0x10]);
+        shapes.Select(shape => ((SolidPaint)shape.Fill!.Paint).Color.Red).ShouldBe([(byte)0x10, (byte)0x10, (byte)255, (byte)0x10]);
 
         VectorRect underAndOver = Box(shapes[0]), through = Box(shapes[3]);
         shapes[0].Path.Verbs.Length.ShouldBe(10);                                   // two rectangles: one bar each, under both spans

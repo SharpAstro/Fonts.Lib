@@ -525,7 +525,7 @@ public sealed class SceneEffectsTests
             new VectorGroup
             {
                 Opacity = 1, Filter = filter,
-                Children = [new VectorShape { Path = Square(), Fill = new VectorFill(new SolidPaint(new Rgba32(0, 0, 0)), 1, FillRule.NonZero) }],
+                Children = [new VectorShape { Path = Square(), Fill = new VectorFill(new SolidPaint(new RGBAColor32(0, 0, 0)), 1, FillRule.NonZero) }],
             },
         ]);
         var all = new VectorRect(0, 0, 40, 40);
