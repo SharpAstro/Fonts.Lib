@@ -8,7 +8,8 @@ namespace SharpAstro.Fonts.Tests.Rendering;
 /// <summary>
 /// <see cref="BoundedCache{TKey, TValue}"/>, which keeps the math rasterizer's glyphs and stretched glyphs
 /// across renders: it never holds more than its entries or its bytes allow, an entry in use survives the
-/// entries added around it, and it stays consistent when many threads read and add at once.
+/// entries added around it, and it stays consistent when many threads read and add at once. And the
+/// rasterizer's own two caches, at their real bounds, stay within them however many glyphs it draws.
 /// </summary>
 public sealed class BoundedCacheTests
 {
@@ -104,6 +105,12 @@ public sealed class BoundedCacheTests
         largest.ShouldBeLessThanOrEqualTo(128, "entries held at any check");
     }
 
+    /// <summary>
+    /// A caching rasterizer (as DIR.Lib's math layout keeps one) asked for far more glyphs and stretched glyphs than
+    /// it keeps: each cache stays within <see cref="ManagedFontRasterizer.GlyphRastersKept"/> /
+    /// <see cref="ManagedFontRasterizer.StretchyRastersKept"/> entries and its bytes, and the glyphs asked for last
+    /// are still served from it.
+    /// </summary>
     [Fact]
     public void TheRasterizersCachesStayWithinTheirBounds()
     {

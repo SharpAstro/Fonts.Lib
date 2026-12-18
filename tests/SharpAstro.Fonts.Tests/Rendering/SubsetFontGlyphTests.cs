@@ -32,6 +32,9 @@ public class SubsetFontGlyphTests
         Console.Error.WriteLine($"Font size: {bytes.Length} bytes");
         // TrueType signature: 00 01 00 00 or "true" or "OTTO"
         Console.Error.WriteLine($"First 4 bytes: {bytes[0]:X2} {bytes[1]:X2} {bytes[2]:X2} {bytes[3]:X2}");
+        Assert.True(
+            bytes is [0, 1, 0, 0, ..] or [(byte)'t', (byte)'r', (byte)'u', (byte)'e', ..] or [(byte)'O', (byte)'T', (byte)'T', (byte)'O', ..],
+            "the fixture starts with a TrueType or OpenType signature");
     }
 
     [Fact]
@@ -80,5 +83,10 @@ public class SubsetFontGlyphTests
         // With the Symbol charmap fix, both paths find the correct glyph
         // via the PUA fallback; mismatches may be zero (which is fine)
         Console.Error.WriteLine($"Both paths produce same glyph for all chars = {mismatchCount == 0}");
+        // Whichever path wins, both must draw ink for every known char code.
+        foreach (var (charCode, expected) in KnownGlyphs)
+            Assert.True(
+                rasterizer.RasterizeGlyphWithCharCode("mem:test_subset", 24f, new Rune(expected), charCode, GlyphMapHint.Auto).Width > 0,
+                $"Auto draws ink for char code {charCode} ('{expected}')");
     }
 }

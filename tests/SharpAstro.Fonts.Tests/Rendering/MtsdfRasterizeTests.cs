@@ -6,9 +6,9 @@ namespace SharpAstro.Fonts.Tests.Rendering;
 
 /// <summary>
 /// Smoke tests for the MTSDF path added to <see cref="ManagedFontRasterizer"/>.
-/// The full distance-field correctness is covered in SharpAstro.Fonts; here we
-/// just confirm the DIR.Lib plumbing produces a well-formed 4-channel bitmap
-/// whose true-distance (alpha) channel agrees with the single-channel SDF.
+/// The distance-field maths is covered by the SDF and MTSDF generator tests; here we confirm the rasterizer
+/// produces a well-formed 4-channel bitmap whose true-distance (alpha) channel agrees with the single-channel SDF.
+/// The advance of a glyph with no ink is pinned in <see cref="WhitespaceAdvanceTests"/>.
 /// </summary>
 public class MtsdfRasterizeTests
 {

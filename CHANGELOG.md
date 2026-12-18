@@ -23,20 +23,25 @@ Which was which in DIR.Lib:
     `SharpAstro.Fonts.Rasterizer.GlyphBitmap`, which is a different type.
   * `SdfGlyphBitmap` and `MtsdfGlyphBitmap` keep their names, beside `SdfBitmap` and `MtsdfBitmap`.
 
-Made public here, internal in DIR.Lib: what DIR.Lib's math layout calls, namely the math constants, construction,
-kerning, italics correction and accent attachment queries, `GetVerticalMetrics`, `TryGetMathStyledRune`,
-`RasterizeGlyphTopSnapped` and `TopSnap`, the `RasterizeStretchyVertical` and `RasterizeStretchyDelimiterPair`
-rasterizers, `DelimiterCovers`, `TryDrawGlyphOutline` and `TryGetOpenTypeFont`. The test-only hooks
-(`BypassRasterCaches`, `RasterCacheSize`, `RasterizeStretchyVerticalWithParts`, `AssemblyPart`,
-`RasterizeStretchyDelimiter`, `StretchyBound`) stay internal, and `InternalsVisibleTo` shows them to `DIR.Lib.Tests`,
-whose math tests need DIR.Lib's `MathLayout` and so cannot move here.
+Made public here, internal in DIR.Lib: `TopSnap`, `RasterizeGlyphTopSnapped`, the `snapTop` overload of
+`RasterizeStretchyVertical`, `RasterizeStretchyDelimiterPair`, `DelimiterCovers`, `ClearRasterCaches`, the
+`ManagedFontRasterizer(bool cacheRasters)` constructor, and the constants `GlyphRastersKept`, `GlyphRasterBytesKept`,
+`StretchyRastersKept` and `StretchyRasterBytesKept`. Everything else DIR.Lib's math layout calls (the math constants,
+construction and stretch queries, kerning, italics correction, accent attachment, `GetVerticalMetrics`,
+`TryGetMathStyledRune`, `TryDrawGlyphOutline`, `TryGetOpenTypeFont`) was already public there.
+
+The internals that DIR.Lib's test assembly reaches stay internal, and `InternalsVisibleTo` shows them to
+`DIR.Lib.Tests`: `BypassRasterCaches`, `RasterCacheSize`, `RasterizeStretchyVerticalWithParts`, `AssemblyPart`,
+`RasterizeStretchyDelimiter`, `StretchyBound` and `TopEdgeSink`. Its math tests need DIR.Lib's `MathLayout`, so they
+cannot move here.
 
 Behaviour is unchanged: glyph selection, hinting, pixels, glyph identities and face ids are what DIR.Lib gave, and
 DIR.Lib's rasterizer tests are ported with it.
 
 **To migrate** (DIR.Lib#432 and its consumers): add `using SharpAstro.Fonts.Rendering;` and
 `using SharpAstro.Fonts.Tables.Cmap;` where DIR.Lib's rasterizer types were used, rename `GlyphBitmap` to
-`RgbaGlyphBitmap`, and read `Footprint` in place of `RasterCacheSize`.
+`RgbaGlyphBitmap`, and delete DIR.Lib's own copies of the moved types. `Footprint` was already public and is unchanged;
+`RasterCacheSize` stays internal here, visible to `DIR.Lib.Tests` only, so any other caller reads `Footprint`.
 
 ## 2.0
 
