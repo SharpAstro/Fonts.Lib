@@ -6,6 +6,14 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.1
+
+`GlyphTint` (namespace `SharpAstro.Fonts.Rendering`) redraws a colour glyph in a palette of one hue, such as a night view
+in reds only (SharpAstro/.github#33). Each pixel's luma, stretched over the range of the glyph's own solid pixels, places it
+between the tint's `Dark` and `Bright`; its alpha stays the glyph's. `Apply(in RgbaGlyphBitmap)` returns a glyph that is not a
+colour glyph as it is, and keeps the result per glyph bitmap and tint, so a renderer can call it on every draw.
+`Apply(ReadOnlySpan<byte>, Span<byte>)` is the step alone. Additive: nothing draws differently unless a renderer asks for it.
+
 ## 3.0
 
 The colour type is `RGBAColor32` (SharpAstro.Codecs.Abstractions, namespace `SharpAstro.Raster`), the stack's one
