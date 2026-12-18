@@ -168,12 +168,17 @@ public sealed class GlyphTintTests
 
         var first = tints[0].Apply(glyph).Rgba;
         tints[0].Apply(glyph).Rgba.ShouldBeSameAs(first, "kept while within the cap");
-        foreach (var t in tints.Skip(1))
+        var newest = tints.Skip(1).Select(t => t.Apply(glyph).Rgba).ToArray();
+
+        // A hit does not reorder or evict, so these checks leave the kept set as it is: the last MaxKeptPerGlyph tints are all still there.
+        for (var n = 0; n < newest.Length; n++)
         {
-            t.Apply(glyph);
+            tints[n + 1].Apply(glyph).Rgba.ShouldBeSameAs(newest[n], $"tint {n + 1} is among the newest {GlyphTint.MaxKeptPerGlyph}, kept");
         }
 
-        tints[0].Apply(glyph).Rgba.ShouldNotBeSameAs(first, "dropped as the oldest");
-        tints[0].Apply(glyph).Rgba.ShouldBe(first, "and made again the same");
+        // Only now the dropped one: asking for it makes it again (and evicts the next oldest, so this goes last).
+        var again = tints[0].Apply(glyph).Rgba;
+        again.ShouldNotBeSameAs(first, "dropped as the oldest");
+        again.ShouldBe(first, "and made again the same");
     }
 }

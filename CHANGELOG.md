@@ -11,7 +11,9 @@ this file disagrees with. Bump it there and add the entry here, in the same comm
 `GlyphTint` (namespace `SharpAstro.Fonts.Rendering`) redraws a colour glyph in a palette of one hue, such as a night view
 in reds only (SharpAstro/.github#33). Each pixel's luma, stretched over the range of the glyph's own solid pixels, places it
 between the tint's `Dark` and `Bright`; its alpha stays the glyph's. `Apply(in RgbaGlyphBitmap)` returns a glyph that is not a
-colour glyph as it is, and keeps the result per glyph bitmap and tint, so a renderer can call it on every draw.
+colour glyph as it is, and keeps the result per glyph bitmap and tint, so a renderer can call it on every draw; at most
+`GlyphTint.MaxKeptPerGlyph` (4) tints are kept per bitmap, the oldest dropped first (first in, first out: a hit does not
+refresh a tint) and made again on its next use.
 `Apply(ReadOnlySpan<byte>, Span<byte>)` is the step alone. Additive: nothing draws differently unless a renderer asks for it.
 
 ## 3.0

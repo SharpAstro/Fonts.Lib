@@ -31,7 +31,7 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 
     /// <summary>
     /// <paramref name="glyph"/> redrawn in this tint, still a colour glyph (a renderer draws it with its own colours, as before). A glyph that
-    /// is not a colour glyph, or has no pixels, comes back as it is. The result is kept per glyph bitmap and tint.
+    /// is not a colour glyph, or has no pixels, comes back as it is. The result is kept per glyph bitmap and tint, at most <see cref="MaxKeptPerGlyph"/> tints per bitmap (the oldest dropped first, and made again on its next use).
     /// </summary>
     public RgbaGlyphBitmap Apply(in RgbaGlyphBitmap glyph)
     {
