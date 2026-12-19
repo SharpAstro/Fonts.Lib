@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Numerics;
 using SharpAstro.Fonts.Outlines;
 using SharpAstro.Fonts.Rasterizer;
@@ -23,7 +22,8 @@ namespace SharpAstro.Fonts.Tests;
 /// </para>
 /// <para>
 /// The report goes out as xunit diagnostic messages (on in xunit.runner.json), which the CI log shows: how many pixels
-/// differ and by how many levels, and how long each takes over the whole set, medians of alternating rounds.
+/// differ and by how many levels. The result is pinned too: no pixel off by more than one level, under 100 per million
+/// off at all, with the paths whole in their canvas and cut off by it. Time is not measured here.
 /// </para>
 /// </summary>
 public sealed class RasterizerComparisonTests
@@ -300,13 +300,9 @@ public sealed class RasterizerComparisonTests
         TestContext.Current.TestOutputHelper?.WriteLine(line);
     }
 
-    [Fact]
-    public void TheTwoRasterizersAreComparedOnTheSameEdges()
+    /// <summary>Every case through both, byte for byte, per group and in all.</summary>
+    private static SortedDictionary<string, Tally> Compare(IReadOnlyList<Case> cases)
     {
-        var cases = Corpus();
-        cases.Count.ShouldBeGreaterThan(2_000, "premise: the corpus was built");
-
-        // Pixels: every case through both, byte for byte, per group and in all.
         var rasterizer = new Raster.PolygonRasterizer();
         var tallies = new SortedDictionary<string, Tally>(StringComparer.Ordinal) { ["all"] = new() };
         foreach (var c in cases)
@@ -340,33 +336,62 @@ public sealed class RasterizerComparisonTests
                 + $"({(t.Covered == 0 ? 0 : 1e6 * t.Differ / t.Covered):F1} per million), {t.DifferByOne} of them by one level, "
                 + $"most {t.MostLevels} levels, most coverage difference {t.MostCoverage:G3}");
         }
+        return tallies;
+    }
 
-        // Time: each over the whole set, alternating, after a warm-up; the medians of the later rounds.
-        const int rounds = 9;
-        var smoothTimes = new List<double>();
-        var polygonTimes = new List<double>();
-        for (var round = 0; round < rounds; round++)
+    /// <summary>
+    /// What was measured (2,464 cases: 3 of 708,861 covered pixels differ, by one level) is pinned with room: no pixel
+    /// differs by more than one level and fewer than 100 per million differ. Timing is not measured here: the two were
+    /// never timed on like work as the work of an adapter would be (a fresh instance, the edges collected
+    /// inside the timed region), and a stopwatch inside a parallel test run says little; that belongs in the benchmarks.
+    /// </summary>
+    [Fact]
+    public void TheTwoRasterizersGiveTheSamePixelsOnTheSameEdges()
+    {
+        var cases = Corpus();
+        cases.Count.ShouldBeGreaterThan(2_000, "premise: the corpus was built");
+
+        var all = Compare(cases)["all"];
+        all.Covered.ShouldBeGreaterThan(100_000, "premise: the corpus covers pixels");
+        all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level");
+        (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ");
+    }
+
+    /// <summary>
+    /// The same paths shifted so that they run past each edge of a canvas smaller than they are, as SceneRasterizer's
+    /// whole-scene canvas and clip regions cut them: the two sweeps clamp in different places, so this holds them
+    /// to the same pixels where the canvas cuts the path off.
+    /// </summary>
+    [Fact]
+    public void TheTwoRasterizersAgreeOnPathsCutOffByTheCanvas()
+    {
+        var clipped = new List<Case>();
+        var n = 0;
+        foreach (var c in Corpus())
         {
-            var started = Stopwatch.GetTimestamp();
-            foreach (var c in cases) Smooth(c);
-            var smoothTook = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            started = Stopwatch.GetTimestamp();
-            foreach (var c in cases) Polygon(rasterizer, c);
-            var polygonTook = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            if (round >= 2)
+            if (c.Width < 12 || c.Height < 12 || n++ % 7 != 0)
             {
-                smoothTimes.Add(smoothTook);
-                polygonTimes.Add(polygonTook);
+                continue;
+            }
+            // Left, right, top, bottom, and the four corners: a third of the canvas, so that part of the path is outside.
+            var dx = c.Width / 3f + 0.37f;
+            var dy = c.Height / 3f + 0.21f;
+            foreach (var (sx, sy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1) })
+            {
+                var points = new float[c.Points.Length];
+                for (var i = 0; i < points.Length; i += 2)
+                {
+                    points[i] = c.Points[i] + (sx * dx);
+                    points[i + 1] = c.Points[i + 1] + (sy * dy);
+                }
+                clipped.Add(c with { Points = points });
             }
         }
-        smoothTimes.Sort();
-        polygonTimes.Sort();
-        var smoothMedian = smoothTimes[smoothTimes.Count / 2];
-        var polygonMedian = polygonTimes[polygonTimes.Count / 2];
-        Report($"time over {cases.Count} cases, median of {smoothTimes.Count} rounds after 2 of warm-up: SmoothRasterizer {smoothMedian:F1} ms "
-            + $"({1000 * smoothMedian / cases.Count:F1} us a case), PolygonRasterizer {polygonMedian:F1} ms ({1000 * polygonMedian / cases.Count:F1} us a case), "
-            + $"ratio {smoothMedian / polygonMedian:F2}");
+        clipped.Count.ShouldBeGreaterThan(500, "premise: clipped cases were built");
 
-        tallies["all"].Covered.ShouldBeGreaterThan(100_000, "premise: the corpus covers pixels");
+        var all = Compare(clipped)["all"];
+        all.Covered.ShouldBeGreaterThan(50_000, "premise: the clipped cases cover pixels");
+        all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level where the canvas cuts the path");
+        (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ where the canvas cuts the path");
     }
 }
