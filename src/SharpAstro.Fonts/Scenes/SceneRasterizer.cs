@@ -698,7 +698,7 @@ public static class SceneRasterizer
     /// Plays a path into a glyph sink through a transform. For a fill every subpath is closed, which is what filling
     /// does with an open one and what the edge collector needs to be told.
     /// </summary>
-    private static void Emit(VectorPath path, Matrix3x2 m, IGlyphSink sink, bool closeOpen)
+    internal static void Emit(VectorPath path, Matrix3x2 m, IGlyphSink sink, bool closeOpen)
     {
         ReadOnlySpan<float> c = path.Coordinates;
         bool open = false;
@@ -753,7 +753,7 @@ public static class SceneRasterizer
     /// under <c>scale(2, 1)</c> is thicker at the sides). Both are met by stroking in the shape's coordinates scaled
     /// UNIFORMLY to pixel size, and putting the outline through what is left of the transform.
     /// </remarks>
-    private static void StrokeInto(VectorPath path, VectorStroke stroke, Matrix3x2 toPixels, IGlyphSink output)
+    internal static void StrokeInto(VectorPath path, VectorStroke stroke, Matrix3x2 toPixels, IGlyphSink output)
     {
         float k = MathF.Sqrt(MathF.Abs(toPixels.M11 * toPixels.M22 - toPixels.M12 * toPixels.M21));
         if (!(k > 0) || !float.IsFinite(k) || !(stroke.Width > 0)) return;

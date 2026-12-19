@@ -37,9 +37,24 @@
     <PackageReference Include="SharpAstro.Svg" />
   </ItemGroup>
 
+  <!--
+    SharpAstro.Raster's PolygonRasterizer, only so that RasterizerComparisonTests can hold SmoothRasterizer against it:
+    the two scan converters work the same way, and the comparison says what one would cost the other's pixels.
+  -->
+  <PropertyGroup>
+    <UseLocalSharpAstroRaster Condition="'$(UseLocalSharpAstroRaster)' == '' AND Exists('..\..\..\Codecs\src\SharpAstro.Raster\SharpAstro.Raster.csproj')">true</UseLocalSharpAstroRaster>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseLocalSharpAstroRaster)' == 'true'">
+    <ProjectReference Include="..\..\..\Codecs\src\SharpAstro.Raster\SharpAstro.Raster.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseLocalSharpAstroRaster)' != 'true'">
+    <PackageReference Include="SharpAstro.Raster" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Baselines\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
