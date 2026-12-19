@@ -78,11 +78,17 @@ public class SmoothRasterizerPathTests
     }
 
     [Fact]
-    public void AGlyphOver512By512_IsExact_AndLeavesNothingOnTheThread()
+    public void AGlyphOver512By512_IsExact_AndTheNextDrawIsUnaffected()
     {
         static void Box(IGlyphSink s, float size)
         {
             s.MoveTo(0, 0); s.LineTo(size, 0); s.LineTo(size, size * 0.5f); s.LineTo(0, size); s.Close();
+        }
+        // A different shape after the box, so coverage a missing clear left behind would show: the sweep only
+        // raises pixels, so a same-shape redraw would hide it.
+        static void Tri(IGlyphSink s, float size)
+        {
+            s.MoveTo(0, size); s.LineTo(size, size); s.LineTo(size, 0); s.Close();
         }
         var before = SmoothRasterizer.Rasterize(s => Box(s, 30), 30f, 30);
         var huge = SmoothRasterizer.Rasterize(s => Box(s, 700), 700f, 700);
@@ -91,11 +97,21 @@ public class SmoothRasterizerPathTests
         (huge.Width * huge.Height).ShouldBeGreaterThan(512 * 512);
         huge.Alpha[(699 * 700) + 5].ShouldBe((byte)255);
         Same(before, after).ShouldBeTrue();
+        // The triangle splits its square along the diagonal, so a pixel and the one opposite it through the centre
+        // add up to full cover; coverage left over from the box (which fills the other half) would break that.
+        var tri = SmoothRasterizer.Rasterize(s => Tri(s, 30), 30f, 30);
+        (tri.Width, tri.Height).ShouldBe((30, 30));
+        for (var y = 0; y < 30; y++)
+            for (var x = 0; x < 30; x++)
+                Math.Abs(tri.Alpha[(y * 30) + x] + tri.Alpha[((29 - y) * 30) + (29 - x)] - 255).ShouldBeLessThanOrEqualTo(2);
     }
 
     [Fact]
-    public void AThrowingPathProducer_LeavesNoGhostPixelsOnTheThread()
+    public void AThrowingPathProducer_LeavesTheNextDrawAlone()
     {
+        // The throw comes from the producer, before the coverage is rented, so this does not reach the cleanup in
+        // Rasterize's finally or the catch around the sweep. Nothing through the public API makes the sweep itself
+        // throw (CoverageMask rejects an undersized array first), so that catch has no test.
         var expected = SmoothRasterizer.Rasterize(s => Draw(s, true), 50f, 100);
         Should.Throw<InvalidOperationException>(() =>
             SmoothRasterizer.Rasterize(s => { Draw(s, true); throw new InvalidOperationException(); }, 50f, 100));
