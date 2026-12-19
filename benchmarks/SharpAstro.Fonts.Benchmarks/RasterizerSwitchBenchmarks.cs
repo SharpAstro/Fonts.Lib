@@ -20,7 +20,7 @@ public class RasterizerSwitchBenchmarks
 
     private (RecordedPath Path, int UnitsPerEm)[] _glyphs = [];
 
-    [Params(12, 24, 48, 96)]
+    [Params(12, 24, 48, 96, 512, 1024)]
     public float PixelsPerEm { get; set; }
 
     [GlobalSetup]
