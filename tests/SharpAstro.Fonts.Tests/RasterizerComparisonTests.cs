@@ -300,8 +300,8 @@ public sealed class RasterizerComparisonTests
         TestContext.Current.TestOutputHelper?.WriteLine(line);
     }
 
-    /// <summary>Every case through both, byte for byte, per group and in all.</summary>
-    private static SortedDictionary<string, Tally> Compare(IReadOnlyList<Case> cases)
+    /// <summary>Every case through both, byte for byte, per group and in all; the label says which set in the log.</summary>
+    private static SortedDictionary<string, Tally> Compare(string label, IReadOnlyList<Case> cases)
     {
         var rasterizer = new Raster.PolygonRasterizer();
         var tallies = new SortedDictionary<string, Tally>(StringComparer.Ordinal) { ["all"] = new() };
@@ -332,7 +332,7 @@ public sealed class RasterizerComparisonTests
 
         foreach (var (name, t) in tallies)
         {
-            Report($"pixels {name}: {t.Cases} cases, {t.Covered} covered pixels, {t.Differ} differ "
+            Report($"pixels {label} / {name}: {t.Cases} cases, {t.Covered} covered pixels, {t.Differ} differ "
                 + $"({(t.Covered == 0 ? 0 : 1e6 * t.Differ / t.Covered):F1} per million), {t.DifferByOne} of them by one level, "
                 + $"most {t.MostLevels} levels, most coverage difference {t.MostCoverage:G3}");
         }
@@ -351,7 +351,7 @@ public sealed class RasterizerComparisonTests
         var cases = Corpus();
         cases.Count.ShouldBeGreaterThan(2_000, "premise: the corpus was built");
 
-        var all = Compare(cases)["all"];
+        var all = Compare("whole corpus", cases)["all"];
         all.Covered.ShouldBeGreaterThan(100_000, "premise: the corpus covers pixels");
         all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level");
         (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ");
@@ -389,7 +389,7 @@ public sealed class RasterizerComparisonTests
         }
         clipped.Count.ShouldBeGreaterThan(500, "premise: clipped cases were built");
 
-        var all = Compare(clipped)["all"];
+        var all = Compare("cut off by the canvas", clipped)["all"];
         all.Covered.ShouldBeGreaterThan(50_000, "premise: the clipped cases cover pixels");
         all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level where the canvas cuts the path");
         (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ where the canvas cuts the path");
