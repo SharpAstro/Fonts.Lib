@@ -22,10 +22,11 @@ with, which carries its active edges from row to row where the old one tested ev
   em and 0.64 at 1024, but allocation is no longer lower, 0.97 and 0.99 of the old (10,247 against 10,565 KB and
   40,315 against 40,847 KB per run). At these sizes the output `byte[area]` is nearly everything either converter
   allocates, so what the adapter saves at text sizes (the old edge lists and row buffer) is lost in it. The adapter's
-  float coverage (4 bytes a pixel) is rented from `ArrayPool`, so it is resident in the pool and does not show in
-  Allocated. The pool keeps no array above 1,048,576 elements, so for a glyph over about 1024 by 1024 pixels that
-  rent is a fresh `float[area]` on every call, 4 times the output; nothing measured goes that far. The gain in time
-  holds at large sizes; the gain in allocation is for text sizes only.
+  float coverage is rented from `ArrayPool<float>.Shared`, so it does not show in Allocated: it stays resident in the
+  pool, a float a pixel rounded up to a power of two (up to 8 bytes a pixel). The shared pool keeps arrays far past a
+  glyph of 1024 by 1024 pixels: on .NET 10.0.15 it handed the same array back after a return at every size tried, up
+  to 536,870,912 elements, so a large glyph does not get a fresh array on each call. The gain in time holds at large
+  sizes; the gain in allocation is for text sizes only.
 - **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
   closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
 - **Dependency:** SharpAstro.Fonts takes SharpAstro.Raster 4.7, which raises the Codecs floor for its consumers from
