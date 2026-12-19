@@ -25,7 +25,9 @@ with, which carries its active edges from row to row where the old one tested ev
   float coverage is rented from `ArrayPool<float>.Shared`, so it does not show in Allocated: it stays resident in the
   pool, a float a pixel rounded up to a power of two (up to 8 bytes a pixel). The shared pool keeps arrays far past a
   glyph of 1024 by 1024 pixels: on .NET 10.0.15 it handed the same array back after a return at every size tried, up
-  to 536,870,912 elements, so a large glyph does not get a fresh array on each call. The gain in time holds at large
+  to 536,870,912 elements, so a large glyph does not get a fresh array on each back-to-back call. (The pool does trim:
+  an array that has sat idle for some seconds is dropped at a gen 2 collection, so a rare huge glyph is allocated
+  afresh again after a pause; a forced collection right after a return does not drop it.) The gain in time holds at large
   sizes; the gain in allocation is for text sizes only.
 - **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
   closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
