@@ -18,10 +18,14 @@ with, which carries its active edges from row to row where the old one tested ev
   off, 8 of 654,468 in glyph bitmaps), the bitmaps and boxes are the same.
 - **Time:** `RasterizerSwitchBenchmarks` times the two on the same recorded glyph paths, Latin and Japanese: the adapter
   takes 0.92 of the old time at 12 pixels per em, 0.82 at 24, 0.74 at 48 and 0.66 at 96, and allocates 20 to 42% less.
-  At the sizes of the branch for a glyph over 512 by 512 (a `--job short` run, so wide error bars): 0.62 of the old time
-  at 512 pixels per em and 0.64 at 1024, but allocation is no longer lower, 0.97 and 0.99 of the old (10.2 against
-  10.6 MB and 40.3 against 40.8 MB per run), because the adapter needs a float of coverage per pixel where the old
-  converter needed one row. The gain in time holds at large sizes; the gain in allocation is for text sizes only.
+  For a glyph over 512 by 512 pixels (a `--job short` run, so wide error bars): 0.62 of the old time at 512 pixels per
+  em and 0.64 at 1024, but allocation is no longer lower, 0.97 and 0.99 of the old (10,247 against 10,565 KB and
+  40,315 against 40,847 KB per run). At these sizes the output `byte[area]` is nearly everything either converter
+  allocates, so what the adapter saves at text sizes (the old edge lists and row buffer) is lost in it. The adapter's
+  float coverage (4 bytes a pixel) is rented from `ArrayPool`, so it is resident in the pool and does not show in
+  Allocated. The pool keeps no array above 1,048,576 elements, so for a glyph over about 1024 by 1024 pixels that
+  rent is a fresh `float[area]` on every call, 4 times the output; nothing measured goes that far. The gain in time
+  holds at large sizes; the gain in allocation is for text sizes only.
 - **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
   closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
 - **Dependency:** SharpAstro.Fonts takes SharpAstro.Raster 4.7, which raises the Codecs floor for its consumers from
