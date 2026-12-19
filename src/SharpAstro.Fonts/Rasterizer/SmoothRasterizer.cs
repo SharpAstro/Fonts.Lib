@@ -136,8 +136,12 @@ public static class SmoothRasterizer
     /// <summary>This thread's glyph coverage, all zero between calls, grown to the largest glyph it has drawn.</summary>
     [ThreadStatic] private static float[]? _glyphCoverage;
 
+    /// <summary>A glyph larger than this gets coverage of its own, so one huge glyph does not leave its size on the thread.</summary>
+    private const int KeptGlyphArea = 512 * 512;
+
     private static float[] GlyphScratch(int area)
     {
+        if (area > KeptGlyphArea) return new float[area];
         var scratch = _glyphCoverage;
         if (scratch is null || scratch.Length < area)
             _glyphCoverage = scratch = new float[Math.Max(area, 64 * 64)];
