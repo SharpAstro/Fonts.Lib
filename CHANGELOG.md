@@ -6,6 +6,22 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.2
+
+`SmoothRasterizer` is an adapter over SharpAstro.Raster's `PolygonRasterizer`, so the org has one scan converter. It
+keeps its API, its flattening and the placement of every bitmap; the sweep under it is the one the vector pages draw
+with, which carries its active edges from row to row where the old one tested every edge on every sub-scanline.
+
+- **Pixels:** held to the old scan converter (kept in the tests as `LegacySmoothRasterizer`) by `RasterizerComparisonTests`,
+  on glyphs, colour glyph outlines and DIR.Lib's icons, whole and cut off by the canvas: no pixel differs by more than
+  one level and fewer than 100 in a million differ at all (3 of 708,861 measured, SharpAstro/Fonts.Lib#53), the bitmaps
+  and boxes are the same.
+- **Time:** `RasterizerSwitchBenchmarks` times the two on the same recorded glyph paths.
+- **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
+  closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
+- **Dependency:** SharpAstro.Fonts takes SharpAstro.Raster 4.7, which raises the Codecs floor for its consumers from
+  4.0 to 4.7.
+
 ## 3.1
 
 `GlyphTint` (namespace `SharpAstro.Fonts.Rendering`) redraws a colour glyph in a palette of one hue, such as a night view
