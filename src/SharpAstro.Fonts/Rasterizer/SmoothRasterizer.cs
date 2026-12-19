@@ -1,3 +1,4 @@
+using System.Buffers;
 using SharpAstro.Fonts.Outlines;
 using SharpAstro.Raster;
 
@@ -15,7 +16,7 @@ namespace SharpAstro.Fonts.Rasterizer;
 /// non-zero winding.</para>
 ///
 /// <para>Safe to invoke concurrently from any thread. Each thread keeps its own
-/// sweep and coverage scratch, which a call takes up only once its path has been
+/// sweep, which a call takes up only once its path has been
 /// collected, so a path producer may itself rasterize.</para>
 /// </summary>
 public static class SmoothRasterizer
@@ -66,18 +67,25 @@ public static class SmoothRasterizer
         path.Offset(-pxMinW, -pyMinW);
 
         var area = width * height;
-        var coverage = GlyphScratch(area);
-        Fill(path, new CoverageMask(coverage, start: 0, stride: width, width, height), evenOdd: false, subSamples);
-
+        // Rented, cleared before use, and returned in a finally, as every per-glyph scratch here is: a throw leaves
+        // nothing behind on the thread, and a huge glyph's buffer goes back to the pool rather than staying.
+        var coverage = ArrayPool<float>.Shared.Rent(area);
         var alpha = new byte[area];
-        for (var i = 0; i < area; i++)
+        try
         {
-            var c = coverage[i];
-            if (c < 0f) c = 0f; else if (c > 1f) c = 1f;
-            alpha[i] = (byte)(c * 255f + 0.5f);
+            Array.Clear(coverage, 0, area);
+            Fill(path, new CoverageMask(coverage, start: 0, stride: width, width, height), evenOdd: false, subSamples);
+            for (var i = 0; i < area; i++)
+            {
+                var c = coverage[i];
+                if (c < 0f) c = 0f; else if (c > 1f) c = 1f;
+                alpha[i] = (byte)(c * 255f + 0.5f);
+            }
         }
-        // The scratch is all zero between calls, which is what lets the sweep raise it rather than set it.
-        Array.Clear(coverage, 0, area);
+        finally
+        {
+            ArrayPool<float>.Shared.Return(coverage);
+        }
 
         // Left = pixel offset from pen X to bitmap left edge.
         // Top  = pixel offset from baseline (Y=0 in world) to bitmap top edge,
@@ -133,25 +141,28 @@ public static class SmoothRasterizer
     /// <summary>This thread's sweep at the default sub-sample count; another count gets a sweep of its own.</summary>
     [ThreadStatic] private static PolygonRasterizer? _sweep;
 
-    /// <summary>This thread's glyph coverage, all zero between calls, grown to the largest glyph it has drawn.</summary>
-    [ThreadStatic] private static float[]? _glyphCoverage;
-
-    /// <summary>A glyph larger than this gets coverage of its own, so one huge glyph does not leave its size on the thread.</summary>
-    private const int KeptGlyphArea = 512 * 512;
-
-    private static float[] GlyphScratch(int area)
-    {
-        if (area > KeptGlyphArea) return new float[area];
-        var scratch = _glyphCoverage;
-        if (scratch is null || scratch.Length < area)
-            _glyphCoverage = scratch = new float[Math.Max(area, 64 * 64)];
-        return scratch;
-    }
-
+    /// <summary>
+    /// A sweep starts every fill from clean edges and an empty active list; only its row buffer relies on being zero
+    /// between calls, which a throw inside the fill would break. So a fill that throws drops this thread's sweep and
+    /// the next call makes a new one.
+    /// </summary>
     private static void Fill(ContourCollector path, CoverageMask target, bool evenOdd, int subSamples)
     {
-        var sweep = subSamples == DefaultSubSamples ? _sweep ??= new PolygonRasterizer(DefaultSubSamples) : new PolygonRasterizer(subSamples);
-        sweep.FillInto(target, path.Points, path.ContourStarts, evenOdd);
+        if (subSamples != DefaultSubSamples)
+        {
+            new PolygonRasterizer(subSamples).FillInto(target, path.Points, path.ContourStarts, evenOdd);
+            return;
+        }
+        var sweep = _sweep ??= new PolygonRasterizer(DefaultSubSamples);
+        try
+        {
+            sweep.FillInto(target, path.Points, path.ContourStarts, evenOdd);
+        }
+        catch
+        {
+            _sweep = null;
+            throw;
+        }
     }
 
     // ---- Contour collector (IGlyphSink) ------------------------------------

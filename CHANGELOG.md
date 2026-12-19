@@ -21,7 +21,9 @@ with, which carries its active edges from row to row where the old one tested ev
 - **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
   closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
 - **Dependency:** SharpAstro.Fonts takes SharpAstro.Raster 4.7, which raises the Codecs floor for its consumers from
-  4.0 to 4.7.
+  4.0 to 4.7. Not every consumer is there yet: Console.Lib and WebGl.Renderer pin Raster 4.1.* and DIR.Lib 4.4.*, so
+  each raises its SharpAstro.Raster pin to 4.7 in the same change as its Fonts 3.2 bump, or restore fails on a
+  package downgrade (NU1605 for a direct pin, NU1109 under transitive pinning).
 - **Build:** the repo carries a `nuget.config` that restores from nuget.org alone, so a machine with a second package
   source no longer fails restore on NU1507.
 
