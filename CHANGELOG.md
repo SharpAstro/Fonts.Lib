@@ -14,13 +14,16 @@ with, which carries its active edges from row to row where the old one tested ev
 
 - **Pixels:** held to the old scan converter (kept in the tests as `LegacySmoothRasterizer`) by `RasterizerComparisonTests`,
   on glyphs, colour glyph outlines and DIR.Lib's icons, whole and cut off by the canvas: no pixel differs by more than
-  one level and fewer than 100 in a million differ at all (3 of 708,861 measured, SharpAstro/Fonts.Lib#53), the bitmaps
-  and boxes are the same.
-- **Time:** `RasterizerSwitchBenchmarks` times the two on the same recorded glyph paths.
+  one level and fewer than 100 in a million differ at all (6 of 708,861 covered pixels on whole paths, 5 of 456,367 cut
+  off, 8 of 654,468 in glyph bitmaps), the bitmaps and boxes are the same.
+- **Time:** `RasterizerSwitchBenchmarks` times the two on the same recorded glyph paths, Latin and Japanese: the adapter
+  takes 0.92 of the old time at 12 pixels per em, 0.82 at 24, 0.74 at 48 and 0.66 at 96, and allocates 20 to 42% less.
 - **A contour the path leaves open is closed,** as a fill closes every contour. The old scan converter left out the
   closing edge of a contour that was not closed before the next MoveTo; every producer here closes its contours.
 - **Dependency:** SharpAstro.Fonts takes SharpAstro.Raster 4.7, which raises the Codecs floor for its consumers from
   4.0 to 4.7.
+- **Build:** the repo carries a `nuget.config` that restores from nuget.org alone, so a machine with a second package
+  source no longer fails restore on NU1507.
 
 ## 3.1
 
