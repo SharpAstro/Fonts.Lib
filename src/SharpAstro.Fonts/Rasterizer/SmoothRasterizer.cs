@@ -1,4 +1,5 @@
 using SharpAstro.Fonts.Outlines;
+using SharpAstro.Raster;
 
 namespace SharpAstro.Fonts.Rasterizer;
 
@@ -6,13 +7,16 @@ namespace SharpAstro.Fonts.Rasterizer;
 /// Anti-aliased scanline rasterizer. Converts an <see cref="Outline"/> in
 /// design units into an 8-bit grayscale alpha bitmap.
 ///
-/// <para>Algorithm: recursive midpoint subdivision of quadratic Béziers into
-/// line segments at sub-pixel flatness; then per-output-row vertical
-/// supersampling (default 4×) combined with exact sub-pixel-X coverage at
-/// edge crossings. Fill rule: non-zero winding.</para>
+/// <para>Algorithm: recursive midpoint subdivision of quadratic and cubic
+/// Béziers into line segments at sub-pixel flatness; then SharpAstro.Raster's
+/// <see cref="PolygonRasterizer"/>, the org's one scan converter: per-output-row
+/// vertical supersampling (default 4×) combined with exact sub-pixel-X coverage
+/// at edge crossings, its active edges carried from row to row. Fill rule:
+/// non-zero winding.</para>
 ///
-/// <para>Stateless — every call allocates its own scratch. Safe to invoke
-/// concurrently from any thread.</para>
+/// <para>Safe to invoke concurrently from any thread. Each thread keeps its own
+/// sweep and coverage scratch, which a call takes up only once its path has been
+/// collected, so a path producer may itself rasterize.</para>
 /// </summary>
 public static class SmoothRasterizer
 {
@@ -40,142 +44,45 @@ public static class SmoothRasterizer
 
         var scale = pixelsPerEm / (float)unitsPerEm;
 
-        // Collect all edges in world pixel space with the baseline at y=0:
+        // Collect the path in world pixel space with the baseline at y=0:
         //   pixel_x = font_x * scale
         //   pixel_y = -font_y * scale   (font Y-up → bitmap Y-down)
-        var collector = new EdgeCollector(scale, offsetX: 0f, offsetY: 0f);
-        drawTo(collector);
+        var path = new ContourCollector(scale, offsetX: 0f, offsetY: 0f);
+        drawTo(path);
 
-        if (collector.EdgeCount == 0) return GlyphBitmap.Empty;
+        if (path.EdgeCount == 0) return GlyphBitmap.Empty;
 
         // Bitmap covers the actual edge bbox (which may extend slightly past
         // the font-recorded bounds for high-curvature beziers).
-        var pxMinW = (int)MathF.Floor(collector.MinX);
-        var pyMinW = (int)MathF.Floor(collector.MinY);
-        var pxMaxW = (int)MathF.Ceiling(collector.MaxX);
-        var pyMaxW = (int)MathF.Ceiling(collector.MaxY);
+        var pxMinW = (int)MathF.Floor(path.MinX);
+        var pyMinW = (int)MathF.Floor(path.MinY);
+        var pxMaxW = (int)MathF.Ceiling(path.MaxX);
+        var pyMaxW = (int)MathF.Ceiling(path.MaxY);
         var width = pxMaxW - pxMinW;
         var height = pyMaxW - pyMinW;
         if (width <= 0 || height <= 0) return GlyphBitmap.Empty;
 
-        // Shift edges so the bitmap top-left corresponds to (pxMinW, pyMinW).
-        collector.Offset(-pxMinW, -pyMinW);
+        // Shift the path so the bitmap top-left corresponds to (pxMinW, pyMinW).
+        path.Offset(-pxMinW, -pyMinW);
 
-        var alpha = new byte[width * height];
-        Render(collector, width, height, subSamples, alpha);
+        var area = width * height;
+        var coverage = GlyphScratch(area);
+        Fill(path, new CoverageMask(coverage, start: 0, stride: width, width, height), evenOdd: false, subSamples);
+
+        var alpha = new byte[area];
+        for (var i = 0; i < area; i++)
+        {
+            var c = coverage[i];
+            if (c < 0f) c = 0f; else if (c > 1f) c = 1f;
+            alpha[i] = (byte)(c * 255f + 0.5f);
+        }
+        // The scratch is all zero between calls, which is what lets the sweep raise it rather than set it.
+        Array.Clear(coverage, 0, area);
 
         // Left = pixel offset from pen X to bitmap left edge.
         // Top  = pixel offset from baseline (Y=0 in world) to bitmap top edge,
         //        positive when bitmap is above the baseline (FreeType convention).
         return new GlyphBitmap(alpha, width, height, left: pxMinW, top: -pyMinW);
-    }
-
-    // ---- Rendering ----------------------------------------------------------
-
-    private static void Render(EdgeCollector edges, int width, int height,
-        int subSamples, byte[] alpha)
-    {
-        var coverage = new float[width];
-        var crossings = new (float X, int Wind)[edges.EdgeCount];
-        var invSub = 1f / subSamples;
-
-        var xs = edges.X0;
-        var ys = edges.Y0;
-        var xs1 = edges.X1;
-        var ys1 = edges.Y1;
-        var n = edges.EdgeCount;
-
-        for (var py = 0; py < height; py++)
-        {
-            Array.Clear(coverage);
-
-            AccumulateRow(xs, ys, xs1, ys1, n, py, subSamples, invSub, evenOdd: false, coverage, crossings, width);
-
-            var rowOffset = py * width;
-            for (var px = 0; px < width; px++)
-            {
-                var c = coverage[px];
-                if (c < 0f) c = 0f; else if (c > 1f) c = 1f;
-                alpha[rowOffset + px] = (byte)(c * 255f + 0.5f);
-            }
-        }
-    }
-
-    /// <summary>
-    /// One pixel row: the coverage of every sub-scanline in it, added into <paramref name="coverage"/>.
-    /// The body of the loop in <see cref="Render"/>, taken out so that <see cref="CoverageInto"/> can share it;
-    /// with <paramref name="evenOdd"/> false it is the same arithmetic in the same order as before.
-    /// </summary>
-    private static void AccumulateRow(ReadOnlySpan<float> xs, ReadOnlySpan<float> ys, ReadOnlySpan<float> xs1, ReadOnlySpan<float> ys1,
-        int n, int py, int subSamples, float invSub, bool evenOdd, float[] coverage, (float X, int Wind)[] crossings, int width)
-    {
-        for (var s = 0; s < subSamples; s++)
-        {
-            var sy = py + (s + 0.5f) * invSub;
-
-            // Build active-edge crossings.
-            var k = 0;
-            for (var i = 0; i < n; i++)
-            {
-                var y0 = ys[i];
-                var y1 = ys1[i];
-                int wind;
-                float ya, yb, xa, xb;
-                if (y0 < y1) { ya = y0; yb = y1; xa = xs[i]; xb = xs1[i]; wind = +1; }
-                else if (y0 > y1) { ya = y1; yb = y0; xa = xs1[i]; xb = xs[i]; wind = -1; }
-                else continue; // horizontal edge contributes no crossing
-
-                if (sy < ya || sy >= yb) continue;
-                var t = (sy - ya) / (yb - ya);
-                var x = xa + t * (xb - xa);
-                crossings[k++] = (x, wind);
-            }
-            if (k == 0) continue;
-
-            // Sort active crossings by X (insertion sort — k is typically tiny).
-            for (var i = 1; i < k; i++)
-            {
-                var key = crossings[i];
-                var j = i - 1;
-                while (j >= 0 && crossings[j].X > key.X)
-                {
-                    crossings[j + 1] = crossings[j];
-                    j--;
-                }
-                crossings[j + 1] = key;
-            }
-
-            if (evenOdd)
-            {
-                // Inside between the 1st and 2nd crossing, the 3rd and 4th, and so on.
-                for (var i = 0; i + 1 < k; i += 2)
-                    AccumulateSpan(coverage, crossings[i].X, crossings[i + 1].X, invSub, width);
-                continue;
-            }
-
-            // Non-zero winding scan.
-            var winding = 0;
-            float spanStart = 0;
-            var inSpan = false;
-            for (var i = 0; i < k; i++)
-            {
-                var prevWind = winding;
-                winding += crossings[i].Wind;
-                var x = crossings[i].X;
-
-                if (prevWind == 0 && winding != 0)
-                {
-                    spanStart = x;
-                    inSpan = true;
-                }
-                else if (prevWind != 0 && winding == 0 && inSpan)
-                {
-                    AccumulateSpan(coverage, spanStart, x, invSub, width);
-                    inSpan = false;
-                }
-            }
-            // Defensive: ignore unmatched span (shouldn't happen for sane outlines).
-        }
     }
 
     /// <summary>How far a scene's curve may be from the straight pieces it is cut into, in pixels.</summary>
@@ -186,81 +93,85 @@ public static class SmoothRasterizer
     /// The glyph entry points above place a glyph at its own bounding box, flip y and fill non-zero; a vector scene
     /// needs none of that, but the same edges, the same sub-scanlines and the same span arithmetic.
     /// </summary>
-    /// <param name="coverage">Row-major, <paramref name="width"/> x <paramref name="height"/>; each pixel in the returned box is SET to 0..1.</param>
+    /// <param name="coverage">Row-major, <paramref name="width"/> x <paramref name="height"/>; each pixel in the returned box is SET to 0..1, and no other is touched.</param>
     /// <returns>False when the path covers nothing on the canvas. Otherwise the half-open box of pixels that were written.</returns>
     internal static bool CoverageInto(Action<IGlyphSink> drawTo, int width, int height, bool evenOdd, float[] coverage,
         out int x0, out int y0, out int x1, out int y1, int subSamples = DefaultSubSamples)
     {
         x0 = y0 = x1 = y1 = 0;
-        var collector = new EdgeCollector(scale: 1f, offsetX: 0f, offsetY: 0f, flipY: false, flatness: SceneFlatness);
-        drawTo(collector);
-        if (collector.EdgeCount == 0) return false;
+        var path = new ContourCollector(scale: 1f, offsetX: 0f, offsetY: 0f, flipY: false, flatness: SceneFlatness);
+        drawTo(path);
+        if (path.EdgeCount == 0) return false;
 
-        x0 = Math.Max(0, (int)MathF.Floor(collector.MinX));
-        y0 = Math.Max(0, (int)MathF.Floor(collector.MinY));
-        x1 = Math.Min(width, (int)MathF.Ceiling(collector.MaxX));
-        y1 = Math.Min(height, (int)MathF.Ceiling(collector.MaxY));
+        x0 = Math.Max(0, (int)MathF.Floor(path.MinX));
+        y0 = Math.Max(0, (int)MathF.Floor(path.MinY));
+        x1 = Math.Min(width, (int)MathF.Ceiling(path.MaxX));
+        y1 = Math.Min(height, (int)MathF.Ceiling(path.MaxY));
         if (x0 >= x1 || y0 >= y1) return false;
 
-        var row = new float[width];
-        var crossings = new (float X, int Wind)[collector.EdgeCount];
-        var invSub = 1f / subSamples;
-        var n = collector.EdgeCount;
+        // The sweep fills a window onto the caller's canvas that is the box itself, with the path moved to the
+        // window's corner as a glyph is moved to its bitmap's: the window's edges clip whatever the sweep would
+        // write past the box (a crossing that rounds a hair beyond the path's last column), so no pixel outside
+        // the box is touched. The sweep only raises a pixel, so the box is cleared first; that is the SET.
+        if (subSamples < 1) subSamples = 1;
+        for (var py = y0; py < y1; py++)
+            Array.Clear(coverage, py * width + x0, x1 - x0);
+        path.Offset(-x0, -y0);
+        Fill(path, new CoverageMask(coverage, start: y0 * width + x0, stride: width, x1 - x0, y1 - y0), evenOdd, subSamples);
+
         for (var py = y0; py < y1; py++)
         {
-            Array.Clear(row, x0, x1 - x0);
-            AccumulateRow(collector.X0, collector.Y0, collector.X1, collector.Y1, n, py, subSamples, invSub, evenOdd, row, crossings, width);
-            var offset = py * width;
-            for (var px = x0; px < x1; px++)
-                coverage[offset + px] = Math.Clamp(row[px], 0f, 1f);
+            var row = coverage.AsSpan(py * width + x0, x1 - x0);
+            for (var px = 0; px < row.Length; px++)
+                if (row[px] > 1f) row[px] = 1f;
         }
         return true;
     }
 
-    /// <summary>
-    /// Add fractional coverage for a horizontal span <c>[xL, xR)</c> weighted
-    /// by <paramref name="weight"/> (= 1 / subSamples). Handles partial pixels
-    /// at both ends.
-    /// </summary>
-    private static void AccumulateSpan(float[] coverage, float xL, float xR,
-        float weight, int width)
+    // ---- The sweep ----------------------------------------------------------
+
+    /// <summary>This thread's sweep at the default sub-sample count; another count gets a sweep of its own.</summary>
+    [ThreadStatic] private static PolygonRasterizer? _sweep;
+
+    /// <summary>This thread's glyph coverage, all zero between calls, grown to the largest glyph it has drawn.</summary>
+    [ThreadStatic] private static float[]? _glyphCoverage;
+
+    private static float[] GlyphScratch(int area)
     {
-        if (xR <= 0 || xL >= width || xL >= xR) return;
-        if (xL < 0) xL = 0;
-        if (xR > width) xR = width;
-
-        var ixL = (int)MathF.Floor(xL);
-        var ixR = (int)MathF.Floor(xR);
-
-        if (ixL == ixR)
-        {
-            coverage[ixL] += (xR - xL) * weight;
-            return;
-        }
-        coverage[ixL] += (1f - (xL - ixL)) * weight;
-        for (var x = ixL + 1; x < ixR; x++)
-            coverage[x] += weight;
-        if (ixR < width)
-            coverage[ixR] += (xR - ixR) * weight;
+        var scratch = _glyphCoverage;
+        if (scratch is null || scratch.Length < area)
+            _glyphCoverage = scratch = new float[Math.Max(area, 64 * 64)];
+        return scratch;
     }
 
-    // ---- Edge collector (IGlyphSink) ---------------------------------------
-
-    private sealed class EdgeCollector : IGlyphSink
+    private static void Fill(ContourCollector path, CoverageMask target, bool evenOdd, int subSamples)
     {
-        private const int InitialCapacity = 64;
-        // Edges stored as parallel arrays for tight memory + cache locality.
-        private float[] _x0 = new float[InitialCapacity];
-        private float[] _y0 = new float[InitialCapacity];
-        private float[] _x1 = new float[InitialCapacity];
-        private float[] _y1 = new float[InitialCapacity];
+        var sweep = subSamples == DefaultSubSamples ? _sweep ??= new PolygonRasterizer(DefaultSubSamples) : new PolygonRasterizer(subSamples);
+        sweep.FillInto(target, path.Points, path.ContourStarts, evenOdd);
+    }
+
+    // ---- Contour collector (IGlyphSink) ------------------------------------
+
+    /// <summary>
+    /// The path as straight contours in pixels: curves cut at the flatness, each contour's points in order, as
+    /// <see cref="PolygonRasterizer"/> takes them. A contour is closed by the sweep, from its last point to its first;
+    /// one that ends at its start gains only an edge of no length, which crosses no scanline.
+    /// </summary>
+    private sealed class ContourCollector : IGlyphSink
+    {
+        // Flat x,y pairs, and where each contour starts in pairs.
+        private float[] _points = new float[128];
+        private int _pointCount;
+        private int[] _starts = new int[8];
+        private int _contourCount;
+
+        /// <summary>The straight pieces the path was cut into; none means there is nothing to fill.</summary>
         public int EdgeCount { get; private set; }
 
-        public ReadOnlySpan<float> X0 => _x0.AsSpan(0, EdgeCount);
-        public ReadOnlySpan<float> Y0 => _y0.AsSpan(0, EdgeCount);
-        public ReadOnlySpan<float> X1 => _x1.AsSpan(0, EdgeCount);
-        public ReadOnlySpan<float> Y1 => _y1.AsSpan(0, EdgeCount);
+        public ReadOnlySpan<float> Points => _points.AsSpan(0, _pointCount * 2);
+        public ReadOnlySpan<int> ContourStarts => _starts.AsSpan(0, _contourCount);
 
+        // The box of the pieces, which a lone MoveTo does not widen.
         public float MinX { get; private set; } = float.PositiveInfinity;
         public float MinY { get; private set; } = float.PositiveInfinity;
         public float MaxX { get; private set; } = float.NegativeInfinity;
@@ -271,8 +182,7 @@ public static class SmoothRasterizer
         // _offsetY is the bitmap-y of font's y=0; with the y-flip the
         // transformed pixel-y is (offsetY - fontY * scale).
         private readonly float _offsetY;
-        private float _curX, _curY, _startX, _startY;
-        private bool _hasStart;
+        private float _curX, _curY;
 
         // -1 for a font outline (y up, so it is flipped onto the bitmap), +1 for a path that is already y down.
         private readonly float _ySign;
@@ -281,7 +191,7 @@ public static class SmoothRasterizer
         // has always been the value, and finer for a scene, whose shapes are large and are compared with exact ones.
         private readonly float _flatnessSq;
 
-        public EdgeCollector(float scale, float offsetX, float offsetY, bool flipY = true, float flatness = 0.25f)
+        public ContourCollector(float scale, float offsetX, float offsetY, bool flipY = true, float flatness = 0.25f)
         {
             _scale = scale;
             _offsetX = offsetX;
@@ -291,13 +201,7 @@ public static class SmoothRasterizer
         }
 
         public void MoveTo(float x, float y)
-        {
-            _curX = x * _scale + _offsetX;
-            _curY = _offsetY + _ySign * (y * _scale);
-            _startX = _curX;
-            _startY = _curY;
-            _hasStart = true;
-        }
+            => StartContour(x * _scale + _offsetX, _offsetY + _ySign * (y * _scale));
 
         public void LineTo(float x, float y)
         {
@@ -332,13 +236,35 @@ public static class SmoothRasterizer
             _curY = ny;
         }
 
+        /// <summary>
+        /// Ends the contour, which the sweep closes. A path that draws on without a MoveTo carries on from where this
+        /// contour began, as a contour of its own: that is what drawing after a close means.
+        /// </summary>
         public void Close()
         {
-            if (!_hasStart) return;
-            if (_curX != _startX || _curY != _startY)
-                AddEdge(_curX, _curY, _startX, _startY);
-            _curX = _startX;
-            _curY = _startY;
+            if (_contourCount == 0) return;
+            var start = _starts[_contourCount - 1];
+            StartContour(_points[start * 2], _points[start * 2 + 1]);
+        }
+
+        /// <summary>
+        /// A contour from (px, py), in pixels. The contour before it ends there, closed by the sweep even when the
+        /// path did not close it: a fill closes every contour. One that got no piece is replaced, as it fills nothing.
+        /// </summary>
+        private void StartContour(float px, float py)
+        {
+            if (_contourCount > 0 && _pointCount - _starts[_contourCount - 1] == 1)
+            {
+                _pointCount--;
+            }
+            else
+            {
+                if (_contourCount == _starts.Length) Array.Resize(ref _starts, _starts.Length * 2);
+                _starts[_contourCount++] = _pointCount;
+            }
+            AddPoint(px, py);
+            _curX = px;
+            _curY = py;
         }
 
         private void Subdivide(float x0, float y0, float cx, float cy,
@@ -399,20 +325,12 @@ public static class SmoothRasterizer
             SubdivideCubic(midx, midy, p123x, p123y, p23x, p23y, x1, y1, depth + 1);
         }
 
+        /// <summary>A piece from the current point, which the contour already ends at, to (x1, y1).</summary>
         private void AddEdge(float x0, float y0, float x1, float y1)
         {
-            if (EdgeCount == _x0.Length)
-            {
-                var newCap = _x0.Length * 2;
-                Array.Resize(ref _x0, newCap);
-                Array.Resize(ref _y0, newCap);
-                Array.Resize(ref _x1, newCap);
-                Array.Resize(ref _y1, newCap);
-            }
-            _x0[EdgeCount] = x0;
-            _y0[EdgeCount] = y0;
-            _x1[EdgeCount] = x1;
-            _y1[EdgeCount] = y1;
+            // Drawing with no MoveTo starts a contour where the pen is, at the origin.
+            if (_contourCount == 0) StartContour(x0, y0);
+            AddPoint(x1, y1);
             EdgeCount++;
 
             if (x0 < MinX) MinX = x0;
@@ -425,12 +343,21 @@ public static class SmoothRasterizer
             if (y1 > MaxY) MaxY = y1;
         }
 
+        private void AddPoint(float x, float y)
+        {
+            if (_pointCount * 2 == _points.Length) Array.Resize(ref _points, _points.Length * 2);
+            _points[_pointCount * 2] = x;
+            _points[_pointCount * 2 + 1] = y;
+            _pointCount++;
+        }
+
         public void Offset(float dx, float dy)
         {
-            for (var i = 0; i < EdgeCount; i++)
+            var points = _points.AsSpan(0, _pointCount * 2);
+            for (var i = 0; i < points.Length; i += 2)
             {
-                _x0[i] += dx; _x1[i] += dx;
-                _y0[i] += dy; _y1[i] += dy;
+                points[i] += dx;
+                points[i + 1] += dy;
             }
             MinX += dx; MaxX += dx;
             MinY += dy; MaxY += dy;

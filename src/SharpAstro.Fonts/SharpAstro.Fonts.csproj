@@ -78,6 +78,20 @@
     <PackageReference Include="SharpAstro.Svg" />
   </ItemGroup>
 
+  <!--
+    The scan converter: SmoothRasterizer collects a path and hands its contours to SharpAstro.Raster's
+    PolygonRasterizer, the sweep the org's vector pages draw with, so there is one. Same switch, same repo.
+  -->
+  <PropertyGroup>
+    <UseLocalSharpAstroRaster Condition="'$(UseLocalSharpAstroRaster)' == '' AND Exists('..\..\..\Codecs\src\SharpAstro.Raster\SharpAstro.Raster.csproj')">true</UseLocalSharpAstroRaster>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseLocalSharpAstroRaster)' == 'true'">
+    <ProjectReference Include="..\..\..\Codecs\src\SharpAstro.Raster\SharpAstro.Raster.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseLocalSharpAstroRaster)' != 'true'">
+    <PackageReference Include="SharpAstro.Raster" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
     <None Include="..\..\README.md" Pack="true" PackagePath="" />

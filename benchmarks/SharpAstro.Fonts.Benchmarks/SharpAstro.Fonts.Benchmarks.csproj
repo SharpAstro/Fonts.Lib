@@ -31,6 +31,12 @@
     <PackageReference Include="SharpAstro.Svg" />
   </ItemGroup>
 
+  <!-- The scan converter SmoothRasterizer had until 3.2, which the tests keep as their reference, for
+       RasterizerSwitchBenchmarks to time the adapter against. Linked, so there is one copy. -->
+  <ItemGroup>
+    <Compile Include="..\..\tests\SharpAstro.Fonts.Tests\Reference\LegacySmoothRasterizer.cs" Link="Reference\LegacySmoothRasterizer.cs" />
+  </ItemGroup>
+
   <!-- Reuse the test fixture fonts (linked, not copied). -->
   <ItemGroup>
     <Content Include="..\..\tests\SharpAstro.Fonts.Tests\Fixtures\**"

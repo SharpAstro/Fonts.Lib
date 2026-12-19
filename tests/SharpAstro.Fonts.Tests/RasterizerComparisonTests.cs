@@ -1,29 +1,31 @@
 using System.Numerics;
 using SharpAstro.Fonts.Outlines;
 using SharpAstro.Fonts.Rasterizer;
+using SharpAstro.Fonts.Reference;
 using SharpAstro.Fonts.Scenes;
 using SharpAstro.Svg;
 using SharpAstro.VectorGraphics;
-using Raster = SharpAstro.Raster;
 
 namespace SharpAstro.Fonts.Tests;
 
 /// <summary>
-/// Holds <see cref="SmoothRasterizer"/> against SharpAstro.Raster's <see cref="Raster.PolygonRasterizer"/>, the question
-/// before one is made an adapter over the other. Both sample 4 sub-scanlines per pixel row with exact coverage at the
-/// span ends and fill non-zero or even-odd, but they were written apart, and only the Raster one got DIR.Lib 12.8's
-/// speed-ups (a sweep that carries its active edges from row to row, where this one tests every edge on every
-/// sub-scanline).
+/// Holds <see cref="SmoothRasterizer"/>, an adapter over SharpAstro.Raster's <c>PolygonRasterizer</c> since Fonts.Lib
+/// 3.2, to the pixels of the scan converter it replaced, kept as <see cref="LegacySmoothRasterizer"/>. Both sample 4
+/// sub-scanlines per pixel row with exact coverage at the span ends and fill non-zero or even-odd, but they were
+/// written apart: before the switch, given the same straight edges, they differed in 3 of 708,861 covered pixels, by one
+/// level (SharpAstro/Fonts.Lib#53), from computing a crossing's x in a different order.
 /// <para>
-/// Each is given the same straight edges in device pixels, y down, and the same fill rule, so a difference is the scan
-/// conversion's alone: glyphs of Latin, Japanese and Arabic faces and the outlines of two colour fonts, flattened here
-/// once; and the fills and stroke outlines of DIR.Lib's 29 icons, made by <see cref="SceneRasterizer"/> exactly as it
-/// draws them. Coverage becomes a byte as <see cref="SmoothRasterizer"/> makes it (clamped, times 255, rounded).
+/// Each is given the same path through the same entry point, so a difference is the scan conversion's alone: glyphs of
+/// Latin, Japanese and Arabic faces and the outlines of two colour fonts, as straight edges and through
+/// <see cref="SmoothRasterizer.Rasterize(Action{IGlyphSink}, float, int, int)"/> as the font draws them; and the fills
+/// and stroke outlines of DIR.Lib's 29 icons, made by <see cref="SceneRasterizer"/> exactly as it draws them. Coverage
+/// becomes a byte as <see cref="SmoothRasterizer"/> makes it (clamped, times 255, rounded).
 /// </para>
 /// <para>
 /// The report goes out as xunit diagnostic messages (on in xunit.runner.json), which the CI log shows: how many pixels
 /// differ and by how many levels. The result is pinned too: no pixel off by more than one level, under 100 per million
-/// off at all, with the paths whole in their canvas and cut off by it. Time is not measured here.
+/// off at all, with the paths whole in their canvas and cut off by it, and the same boxes. Time is measured in the
+/// benchmarks (RasterizerSwitchBenchmarks), not here.
 /// </para>
 /// </summary>
 public sealed class RasterizerComparisonTests
@@ -224,18 +226,28 @@ public sealed class RasterizerComparisonTests
     private static readonly float[] ColourSizes = [24, 64];
     private static readonly float[] IconSizes = [16, 24, 32, 48];
 
+    private const string LatinText = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÀÉÖÜßàéöüçñ";
+    private const string JapaneseText = "日本語の文章を書く漢字東京大学電話機械図書館私達自分時間世界言葉あいうえおかきくけこアイウエオカキクケコ";
+    private const string ArabicText = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي";
+
+    /// <summary>Which glyphs of which face at which sizes, for the straight-edge corpus and the glyph entry point alike.</summary>
+    private static (string Group, string FontFile, uint[] GlyphIds, float[] Sizes)[] GlyphSets() =>
+    [
+        ("latin", Fixtures.DejaVuSans, GlyphsOf(Fixtures.DejaVuSans, LatinText), LatinSizes),
+        ("latin", Fixtures.NotoSans, GlyphsOf(Fixtures.NotoSans, LatinText), LatinSizes),
+        ("japanese", Fixtures.NotoSansJP, GlyphsOf(Fixtures.NotoSansJP, JapaneseText), JapaneseSizes),
+        ("arabic", "NotoSansArabic-Regular.ttf", GlyphsOf("NotoSansArabic-Regular.ttf", ArabicText), ArabicSizes),
+        ("colour", Fixtures.Noto_COLRv1, FirstGlyphs(Fixtures.Noto_COLRv1, 400), ColourSizes),
+        ("colour", Fixtures.BabelStoneXiangqiColour, FirstGlyphs(Fixtures.BabelStoneXiangqiColour, 400), ColourSizes),
+    ];
+
     private static List<Case> Corpus()
     {
-        const string latin = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÀÉÖÜßàéöüçñ";
-        const string japanese = "日本語の文章を書く漢字東京大学電話機械図書館私達自分時間世界言葉あいうえおかきくけこアイウエオカキクケコ";
-        const string arabic = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي";
         var cases = new List<Case>();
-        cases.AddRange(Glyphs("latin", Fixtures.DejaVuSans, GlyphsOf(Fixtures.DejaVuSans, latin), LatinSizes));
-        cases.AddRange(Glyphs("latin", Fixtures.NotoSans, GlyphsOf(Fixtures.NotoSans, latin), LatinSizes));
-        cases.AddRange(Glyphs("japanese", Fixtures.NotoSansJP, GlyphsOf(Fixtures.NotoSansJP, japanese), JapaneseSizes));
-        cases.AddRange(Glyphs("arabic", "NotoSansArabic-Regular.ttf", GlyphsOf("NotoSansArabic-Regular.ttf", arabic), ArabicSizes));
-        cases.AddRange(Glyphs("colour", Fixtures.Noto_COLRv1, FirstGlyphs(Fixtures.Noto_COLRv1, 400), ColourSizes));
-        cases.AddRange(Glyphs("colour", Fixtures.BabelStoneXiangqiColour, FirstGlyphs(Fixtures.BabelStoneXiangqiColour, 400), ColourSizes));
+        foreach (var (group, fontFile, glyphIds, sizes) in GlyphSets())
+        {
+            cases.AddRange(Glyphs(group, fontFile, glyphIds, sizes));
+        }
         cases.AddRange(Icons(IconSizes));
         return cases;
     }
@@ -257,19 +269,27 @@ public sealed class RasterizerComparisonTests
         }
     }
 
-    private static float[] Smooth(Case c)
+    /// <summary>What a pixel holds before a call: CoverageInto sets the box it returns and must leave every other pixel as it was.</summary>
+    private const float Untouched = -1f;
+
+    /// <summary>One case's coverage and the box CoverageInto said it wrote, or none.</summary>
+    private sealed record Covered(float[] Coverage, (int X0, int Y0, int X1, int Y1)? Box);
+
+    private delegate bool CoverageIntoFn(Action<IGlyphSink> drawTo, int width, int height, bool evenOdd, float[] coverage,
+        out int x0, out int y0, out int x1, out int y1, int subSamples);
+
+    private static Covered Cover(CoverageIntoFn into, Case c)
     {
         var coverage = new float[c.Width * c.Height];
-        SmoothRasterizer.CoverageInto(sink => Replay(c, sink), c.Width, c.Height, c.EvenOdd, coverage, out _, out _, out _, out _);
-        return coverage;
+        Array.Fill(coverage, Untouched);
+        return into(sink => Replay(c, sink), c.Width, c.Height, c.EvenOdd, coverage, out var x0, out var y0, out var x1, out var y1, 4)
+            ? new Covered(coverage, (x0, y0, x1, y1))
+            : new Covered(coverage, null);
     }
 
-    private static Raster.CoverageMask Polygon(Raster.PolygonRasterizer rasterizer, Case c)
-    {
-        var mask = new Raster.CoverageMask(c.Width, c.Height);
-        rasterizer.FillInto(mask, c.Points, c.Starts, c.EvenOdd);
-        return mask;
-    }
+    private static Covered Smooth(Case c) => Cover(SmoothRasterizer.CoverageInto, c);
+
+    private static Covered Legacy(Case c) => Cover(LegacySmoothRasterizer.CoverageInto, c);
 
     private sealed class Tally
     {
@@ -279,6 +299,8 @@ public sealed class RasterizerComparisonTests
         public long DifferByOne;
         public int MostLevels;
         public float MostCoverage;
+        public int BoxesDiffer;
+        public long TouchedOutsideTheBox;
 
         public void Count(float a, float b)
         {
@@ -300,15 +322,18 @@ public sealed class RasterizerComparisonTests
         TestContext.Current.TestOutputHelper?.WriteLine(line);
     }
 
-    /// <summary>Every case through both, byte for byte, per group and in all; the label says which set in the log.</summary>
+    /// <summary>
+    /// Every case through both, byte for byte, per group and in all; the label says which set in the log. Both must
+    /// name the same box, and the adapter must leave every pixel outside it as it was (its sweep fills a window onto
+    /// the canvas that is the box itself).
+    /// </summary>
     private static SortedDictionary<string, Tally> Compare(string label, IReadOnlyList<Case> cases)
     {
-        var rasterizer = new Raster.PolygonRasterizer();
         var tallies = new SortedDictionary<string, Tally>(StringComparer.Ordinal) { ["all"] = new() };
         foreach (var c in cases)
         {
             var smooth = Smooth(c);
-            var polygon = Polygon(rasterizer, c);
+            var legacy = Legacy(c);
             if (!tallies.TryGetValue(c.Group, out var group))
             {
                 tallies[c.Group] = group = new();
@@ -316,14 +341,28 @@ public sealed class RasterizerComparisonTests
             var all = tallies["all"];
             group.Cases++;
             all.Cases++;
+            if (smooth.Box != legacy.Box)
+            {
+                group.BoxesDiffer++;
+                all.BoxesDiffer++;
+            }
 
             for (var y = 0; y < c.Height; y++)
             {
-                var row = polygon.Row(y);
                 for (var x = 0; x < c.Width; x++)
                 {
-                    var a = smooth[(y * c.Width) + x];
-                    var b = row[x];
+                    var a = smooth.Coverage[(y * c.Width) + x];
+                    var b = legacy.Coverage[(y * c.Width) + x];
+                    var inBox = smooth.Box is var (x0, y0, x1, y1) && x >= x0 && x < x1 && y >= y0 && y < y1;
+                    if (!inBox)
+                    {
+                        if (a != Untouched)
+                        {
+                            group.TouchedOutsideTheBox++;
+                            all.TouchedOutsideTheBox++;
+                        }
+                        continue;
+                    }
                     group.Count(a, b);
                     all.Count(a, b);
                 }
@@ -334,36 +373,81 @@ public sealed class RasterizerComparisonTests
         {
             Report($"pixels {label} / {name}: {t.Cases} cases, {t.Covered} covered pixels, {t.Differ} differ "
                 + $"({(t.Covered == 0 ? 0 : 1e6 * t.Differ / t.Covered):F1} per million), {t.DifferByOne} of them by one level, "
-                + $"most {t.MostLevels} levels, most coverage difference {t.MostCoverage:G3}");
+                + $"most {t.MostLevels} levels, most coverage difference {t.MostCoverage:G3}, "
+                + $"{t.BoxesDiffer} boxes differ, {t.TouchedOutsideTheBox} pixels touched outside the box");
         }
         return tallies;
     }
 
     /// <summary>
-    /// What was measured (2,464 cases: 3 of 708,861 covered pixels differ, by one level) is pinned with room: no pixel
-    /// differs by more than one level and fewer than 100 per million differ. Timing is not measured here: the two were
-    /// never timed on like work as the work of an adapter would be (a fresh instance, the edges collected
-    /// inside the timed region), and a stopwatch inside a parallel test run says little; that belongs in the benchmarks.
+    /// What was measured before the switch (2,464 cases: 3 of 708,861 covered pixels differ, by one level) is pinned with
+    /// room: no pixel differs by more than one level and fewer than 100 per million differ. Timing is not measured here:
+    /// a stopwatch inside a parallel test run says little, so it is in the benchmarks (RasterizerSwitchBenchmarks).
     /// </summary>
     [Fact]
-    public void TheTwoRasterizersGiveTheSamePixelsOnTheSameEdges()
+    public void TheAdapterGivesTheOldPixelsOnTheSameEdges()
     {
         var cases = Corpus();
         cases.Count.ShouldBeGreaterThan(2_000, "premise: the corpus was built");
 
         var all = Compare("whole corpus", cases)["all"];
         all.Covered.ShouldBeGreaterThan(100_000, "premise: the corpus covers pixels");
+        all.BoxesDiffer.ShouldBe(0, "both name the same box");
+        all.TouchedOutsideTheBox.ShouldBe(0, "no pixel outside the box is touched");
         all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level");
         (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ");
     }
 
     /// <summary>
+    /// The glyph entry point, as the font draws each glyph into it (curves cut by the rasterizer's own flattening, the
+    /// bitmap placed at the glyph's box): the same bitmap sizes and placements, and the same pixels within the same bound.
+    /// </summary>
+    [Fact]
+    public void TheAdapterGivesTheOldGlyphBitmaps()
+    {
+        var tally = new Tally();
+        var placementsDiffer = 0;
+        foreach (var (_, fontFile, glyphIds, sizes) in GlyphSets())
+        {
+            var font = OpenTypeFont.LoadFromFile(Fixtures.Path(fontFile));
+            foreach (var size in sizes)
+            {
+                foreach (var gid in glyphIds)
+                {
+                    var smooth = SmoothRasterizer.Rasterize(sink => font.DrawGlyph(gid, sink), size, font.UnitsPerEm);
+                    var legacy = LegacySmoothRasterizer.Rasterize(sink => font.DrawGlyph(gid, sink), size, font.UnitsPerEm);
+                    tally.Cases++;
+                    if (smooth.Width != legacy.Width || smooth.Height != legacy.Height || smooth.Left != legacy.Left || smooth.Top != legacy.Top)
+                    {
+                        placementsDiffer++;
+                        continue;
+                    }
+                    for (var i = 0; i < smooth.Alpha.Length; i++)
+                    {
+                        tally.Count(smooth.Alpha[i] / 255f, legacy.Alpha[i] / 255f);
+                    }
+                }
+            }
+        }
+
+        Report($"pixels glyph bitmaps: {tally.Cases} glyphs, {placementsDiffer} placed differently, {tally.Covered} covered pixels, "
+            + $"{tally.Differ} differ ({(tally.Covered == 0 ? 0 : 1e6 * tally.Differ / tally.Covered):F1} per million), "
+            + $"most {tally.MostLevels} levels");
+        tally.Cases.ShouldBeGreaterThan(1_500, "premise: the glyphs were drawn");
+        tally.Covered.ShouldBeGreaterThan(100_000, "premise: the glyphs cover pixels");
+        placementsDiffer.ShouldBe(0, "every bitmap has the old size and placement");
+        tally.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level");
+        (1e6 * tally.Differ / tally.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ");
+    }
+
+    /// <summary>
     /// The same paths shifted so that they run past each edge of a canvas smaller than they are, as SceneRasterizer's
-    /// whole-scene canvas and clip regions cut them: the two sweeps clamp in different places, so this holds them
+    /// whole-scene canvas and clip regions cut them: the two sweeps clamp in different places (and the adapter fills
+    /// only the box, through a window onto the canvas), so this holds them
     /// to the same pixels where the canvas cuts the path off.
     /// </summary>
     [Fact]
-    public void TheTwoRasterizersAgreeOnPathsCutOffByTheCanvas()
+    public void TheAdapterGivesTheOldPixelsOnPathsCutOffByTheCanvas()
     {
         var clipped = new List<Case>();
         var n = 0;
@@ -391,6 +475,8 @@ public sealed class RasterizerComparisonTests
 
         var all = Compare("cut off by the canvas", clipped)["all"];
         all.Covered.ShouldBeGreaterThan(50_000, "premise: the clipped cases cover pixels");
+        all.BoxesDiffer.ShouldBe(0, "both name the same box where the canvas cuts the path");
+        all.TouchedOutsideTheBox.ShouldBe(0, "no pixel outside the box is touched where the canvas cuts the path");
         all.MostLevels.ShouldBeLessThanOrEqualTo(1, "no pixel differs by more than one level where the canvas cuts the path");
         (1e6 * all.Differ / all.Covered).ShouldBeLessThan(100, "fewer than 100 pixels per million differ where the canvas cuts the path");
     }
