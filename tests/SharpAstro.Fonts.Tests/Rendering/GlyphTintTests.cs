@@ -35,7 +35,7 @@ public sealed class GlyphTintTests
     [Theory]
     [InlineData(Fixtures.Noto_COLRv1)]
     [InlineData(Fixtures.NotoColorEmoji)]
-    public void AColourGlyphComesOutInTheTintsColoursOnly_WithItsOwnAlpha_FromOneEndToTheOther(string fixture)
+    public void AColourGlyphComesOutInTheTintsColoursOnly_WithItsOwnAlpha_UpToBright(string fixture)
     {
         var glyph = FirstGlyphOfSeveralColours(fixture);
 
