@@ -19,6 +19,11 @@ that 3.3 took away was darker than either and had hidden some of it, in COLR gly
   the Milky Way is read by its galaxy, and a sky raised to where a flat glyph is drowns it.
 - **No two pixels lie further apart than before,** so the grain of a dark body does not turn into specks.
 
+**The cost: a small symbol on a tile hardly stands off it.** Where the symbol covers less than a quarter of the tile (⏸, ▶, ⛔, 🚺, 🆔), the
+tile is what is raised to 0.7. From the symbol to its tile at 20 pixels per em there was 2.0:1 (⏸) to 2.9:1 (🚺) in pilot's night with 3.2,
+and there is 1.5:1 now; in tianwen's there was 2.9:1 to 5.5:1, and there is 1.9:1. In pilot's tint both cannot be had: its brightest is
+4.7:1 on black, so a tile with 3:1 leaves 1.6:1 at most for a brighter symbol.
+
 Over 1,372 emoji of each kind at 20 and 48 pixels per em, in tianwen's night (black to `#ff6a00`) and pilot's (`#400000` to `#f00000`):
 the brightest quarter of a glyph had less than 3:1 on black, which an icon needs, in 21 to 38 % of them with 3.2 and in 30 to 39 % with
 3.3. It has it in all of them now. The light of all of them together is 11 to 26 % more than with 3.2. Additive: three constants. A glyph

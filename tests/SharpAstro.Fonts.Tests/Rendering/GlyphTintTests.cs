@@ -95,7 +95,9 @@ public sealed class GlyphTintTests
     {
         var rasterizer = new ManagedFontRasterizer();
         var (glyphs, unseen) = (0, new List<string>());
-        foreach (var cp in Enumerable.Range(0x2600, 0x1C0).Concat(Enumerable.Range(0x1F300, 0x800)))
+        // Every code point up to the last of the pictograph blocks: emoji lie far outside their own blocks too (⏸, ▶, ©, the digits of the keycaps),
+        // and one the font has nothing for comes back empty.
+        foreach (var cp in Enumerable.Range(0x20, 0x1FC00 - 0x20).Where(Rune.IsValid))
         {
             var glyph = rasterizer.RasterizeGlyph(Fixtures.Path(fixture), 20f, new Rune(cp));
             if (!glyph.IsColored || ContrastsOnBlack(glyph).Length < 8)
@@ -115,7 +117,7 @@ public sealed class GlyphTintTests
             }
         }
 
-        glyphs.ShouldBeGreaterThan(1000, "the font's emoji were drawn");
+        glyphs.ShouldBeGreaterThan(1400, "the font's emoji were drawn, those outside the pictograph blocks too");
         unseen.ShouldBeEmpty();
     }
 
@@ -170,6 +172,8 @@ public sealed class GlyphTintTests
     [InlineData(new[] { 20, 20, 20, 20, 20, 20, 100, 100, 220, 220 }, new[] { 0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.7f, 0.7f, 1f, 1f })]
     // The grain of a dark body stays grain, however bright the highlight.
     [InlineData(new[] { 30, 31, 32, 33, 34, 34, 34, 34, 34, 240 }, new[] { 0.681f, 0.686f, 0.69f, 0.695f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 1f })]
+    // All about as bright (a range under FlatRange): Bright, where LeastRange alone would leave the darker ones short of it.
+    [InlineData(new[] { 200, 200, 210, 210 }, new[] { 1f, 1f, 1f, 1f })]
     public void HowABrightnessIsPlacedInTheTint(int[] lumas, float[] along)
     {
         var rgba = lumas.SelectMany(static l => new[] { (byte)l, (byte)l, (byte)l, (byte)255 }).ToArray();
