@@ -5,20 +5,23 @@ namespace SharpAstro.Fonts.Rendering;
 /// <summary>
 /// The two colours a colour glyph (COLR, SVG or CBDT, <see cref="RgbaGlyphBitmap.IsColored"/>) is redrawn between, for a palette of one hue such
 /// as a night view in reds only. Each pixel's luma (<see cref="RGBAColor32.Luminance"/>: <c>0.299 R + 0.587 G + 0.114 B</c> of the stored sRGB
-/// bytes), stretched over the range of the glyph's own solid pixels (alpha <see cref="SolidAlpha"/> or more), places it between
+/// bytes), stretched up to the brightest of the glyph's own solid pixels (alpha <see cref="SolidAlpha"/> or more), places it between
 /// <see cref="Dark"/> and <see cref="Bright"/>. Its alpha is the glyph's, times the tint colour's own.
 /// </summary>
 /// <remarks>
 /// The stretch is what keeps a glyph readable on the dark ground of such a palette: without it a dark emoji comes out murky, and a silhouette in one
-/// colour loses what is inside the outline (the arrows on a tile, a clock's hands). Two limits keep it from doing the opposite:
+/// colour loses what is inside the outline (the arrows on a tile, a clock's hands). Three limits keep it from doing the opposite:
 /// <list type="bullet">
-/// <item>A range counts as <see cref="LeastRange"/> of the whole at least. Else a glyph of a few shades, a snowflake or a sun, has the darker of them
-/// drawn in <see cref="Dark"/>, and that is not seen at all.</item>
+/// <item>All but <see cref="DarkShare"/> of the solid pixels come out <see cref="DarkFrom"/> of the way to <see cref="Bright"/> or further, or as far as they
+/// are bright beside the brightest one where that is less, so black stays <see cref="Dark"/>. Else the red roof of a white house and the outer ring of a
+/// target are drawn in <see cref="Dark"/> for being the darkest there is, and that is not seen at all: the glyph loses its outline.</item>
+/// <item>A range counts as <see cref="LeastRange"/> of the whole at least. Else the shades of a snowflake or a sun, which lie close together, are drawn far
+/// apart, and the darker of them are hard to see.</item>
 /// <item><see cref="BrightShare"/> of the solid pixels come out <see cref="BrightFrom"/> of the way to <see cref="Bright"/> or further. Else a dark glyph
 /// with a highlight, a battery or a drop of water, is seen as its highlight. They are raised with all that is darker, which keeps its distance from
 /// them, and what is brighter shares the rest of the way: no two pixels come to lie further apart than the stretch alone would have them.</item>
 /// </list>
-/// The second limit has a cost. A symbol that covers less than <see cref="BrightShare"/> of its tile (⏸, ▶, ⛔, 🚺, 🆔) leaves the tile as the part that is
+/// The last limit has a cost. A symbol that covers less than <see cref="BrightShare"/> of its tile (⏸, ▶, ⛔, 🚺, 🆔) leaves the tile as the part that is
 /// raised to <see cref="BrightFrom"/>, so the symbol hardly stands off it: a white one has 1.5:1 on the tile in pilot's night and 1.9:1 in tianwen's. Pilot's
 /// brightest is 4.7:1 on black, so no rule can give such a tile 3:1 on black and the symbol more than 1.6:1 on the tile; the tile is kept.
 ///
@@ -26,7 +29,7 @@ namespace SharpAstro.Fonts.Rendering;
 /// with no solid pixel at all (a hairline glyph at a small size, every alpha under <see cref="SolidAlpha"/>), which has no range to stretch. Hue says
 /// nothing in a tinted glyph: a red and a green disc come out alike, which is the point of a one-hue palette.
 /// </remarks>
-/// <param name="Dark">The colour of the darkest solid pixels, of a glyph that spans the whole range and is bright for the most part.</param>
+/// <param name="Dark">The colour of what is black in the glyph, if a quarter of it is bright.</param>
 /// <param name="Bright">The colour of the glyph's brightest solid pixels.</param>
 public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 {
@@ -35,6 +38,19 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 
     /// <summary>A range of luma, as a part of the whole, below which a glyph counts as flat and is drawn in <see cref="Bright"/>.</summary>
     public const float FlatRange = 0.05f;
+
+    /// <summary>
+    /// The part of a glyph's solid pixels, its darkest, that may be drawn below <see cref="DarkFrom"/>. Were it none, the shade along the lower edge of a light
+    /// tile (🔄) would bring the whole tile up to the white symbol on it. Noto draws one under every tile, about an eighth of the glyph.
+    /// </summary>
+    public const float DarkShare = 0.15f;
+
+    /// <summary>
+    /// How far from <see cref="Dark"/> to <see cref="Bright"/> the others begin, unless they are less bright than this beside the glyph's brightest one: then
+    /// they lie as far as that, so black stays <see cref="Dark"/>. At 0.4 a pixel is told apart (1.5:1) from the lightest ground an icon rests on in the night
+    /// palettes in use, a chosen control in pilot's (<c>#4d0000</c>) and the selected row in tianwen's (<c>#3a1000</c>).
+    /// </summary>
+    public const float DarkFrom = 0.4f;
 
     /// <summary>The least range of luma, as a part of the whole, that is stretched from <see cref="Dark"/> to <see cref="Bright"/>: a smaller one ends at Bright and begins that much short of Dark.</summary>
     public const float LeastRange = 0.6f;
@@ -137,7 +153,17 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
             share--;
         }
 
-        var perLevel = 1f / Math.Max(hi - lo, LeastRange * 255f);
+        // The luma that all but DarkShare of the solid pixels have or exceed.
+        var foot = lo;
+        for (var below = solid[lo]; below <= DarkShare * count; below += solid[foot])
+        {
+            foot++;
+        }
+
+        // The range ends at the brightest solid pixel. It begins where foot comes to lie at DarkFrom, but not below black, and not above the darkest one, or
+        // those below it would all be cut off at Dark.
+        var range = Math.Max(hi - lo, Math.Min(hi, (hi - foot) / (1f - DarkFrom)));
+        var perLevel = 1f / Math.Max(range, LeastRange * 255f);
         var isBright = 1f - (hi - share) * perLevel >= BrightFrom;
         for (var l = 0; l < along.Length; l++)
         {

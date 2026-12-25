@@ -47,12 +47,15 @@ place for COLR), and what mixes neighbouring pixels weights them by their alpha 
 `SceneRasterizer`'s `Texel`): an empty pixel's colour means nothing. Held by `ColrTests`'
 `..._ABitmapPutOnWhite_IsItsLayersPutOnWhite` and `CbdtTests`' `..._KeepsItsColourToTheEdge`.
 
-## A tinted glyph is judged by every emoji, not by one (3.4)
+## A tinted glyph is judged by every emoji, not by one, nor by their average (3.4, 3.5)
 
-`GlyphTint` places each pixel of a colour glyph between two colours by how bright it is within the glyph, inside two limits
-(`LeastRange`, `BrightShare` at `BrightFrom`; the why is in its remarks). A change to it is measured on black over all emoji of the
-COLR and the CBDT fixture, in both night tints in use (`EveryEmojiIsSeenOnBlackAtNight`), and looked at: dark glyphs with a highlight
-(battery, drop of water), glyphs of a few shades (sun, snowflake) and pictures on a dark tile (Milky Way) pull it in different directions.
+`GlyphTint` places each pixel of a colour glyph between two colours by how bright it is within the glyph, inside three limits
+(`DarkShare` at `DarkFrom`, `LeastRange`, `BrightShare` at `BrightFrom`; the why is in its remarks). A change to it is measured over
+all emoji of the COLR and the CBDT fixture, in both night tints in use, on black (`EveryEmojiIsSeenOnBlackAtNight`) and on the
+lightest ground an icon rests on (`EveryEmojiKeepsItsOutlineOnALitRowAtNight`), **and glyph by glyph against the version before**: 3.4
+was better by every average, while a house lost its roof and a target its outer ring. It is looked at too: dark glyphs with a highlight
+(battery, drop of water), glyphs of a few shades (sun, snowflake), pictures on a dark tile (Milky Way), light tiles with a white symbol
+(🔄) and light glyphs with a darker outline (house, target, fire) pull it in different directions.
 So does a change to the pixels it reads: 3.3 corrected the soft edges and by that took the sun its rays at night.
 
 ## Mutation checks run in CI, on demand
