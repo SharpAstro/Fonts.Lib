@@ -47,6 +47,14 @@ place for COLR), and what mixes neighbouring pixels weights them by their alpha 
 `SceneRasterizer`'s `Texel`): an empty pixel's colour means nothing. Held by `ColrTests`'
 `..._ABitmapPutOnWhite_IsItsLayersPutOnWhite` and `CbdtTests`' `..._KeepsItsColourToTheEdge`.
 
+## A tinted glyph is judged by every emoji, not by one (3.4)
+
+`GlyphTint` places each pixel of a colour glyph between two colours by how bright it is within the glyph, inside two limits
+(`LeastRange`, `BrightShare` at `BrightFrom`; the why is in its remarks). A change to it is measured on black over all emoji of the
+COLR and the CBDT fixture, in both night tints in use (`EveryEmojiIsSeenOnBlackAtNight`), and looked at: dark glyphs with a highlight
+(battery, drop of water), glyphs of a few shades (sun, snowflake) and pictures on a dark tile (Milky Way) pull it in different directions.
+So does a change to the pixels it reads: 3.3 corrected the soft edges and by that took the sun its rays at night.
+
 ## Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow

@@ -9,14 +9,21 @@ namespace SharpAstro.Fonts.Rendering;
 /// <see cref="Dark"/> and <see cref="Bright"/>. Its alpha is the glyph's, times the tint colour's own.
 /// </summary>
 /// <remarks>
-/// The stretch is what keeps a glyph readable: without it a dark emoji comes out murky, and a silhouette in one colour loses what is inside the
-/// outline (the arrows on a tile, a clock's hands). A glyph whose solid pixels are all about as bright (a range under <see cref="FlatRange"/>
-/// of the whole) is drawn in <see cref="Bright"/>; so is one with no solid pixel at all (a hairline glyph at a small size, every alpha under
-/// <see cref="SolidAlpha"/>), which has no range to stretch. Hue says nothing in a tinted glyph: a red and a green disc come out alike, which is the point
-/// of a one-hue palette.
+/// The stretch is what keeps a glyph readable on the dark ground of such a palette: without it a dark emoji comes out murky, and a silhouette in one
+/// colour loses what is inside the outline (the arrows on a tile, a clock's hands). Two limits keep it from doing the opposite:
+/// <list type="bullet">
+/// <item>A range counts as <see cref="LeastRange"/> of the whole at least. Else a glyph of a few shades, a snowflake or a sun, has the darker of them
+/// drawn in <see cref="Dark"/>, and that is not seen at all.</item>
+/// <item><see cref="BrightShare"/> of the solid pixels come out <see cref="BrightFrom"/> of the way to <see cref="Bright"/> or further. Else a dark glyph
+/// with a highlight, a battery or a drop of water, is seen as its highlight. They are raised with all that is darker, which keeps its distance from
+/// them, and what is brighter shares the rest of the way: no two pixels come to lie further apart than the stretch alone would have them.</item>
+/// </list>
+/// A glyph whose solid pixels are all about as bright (a range under <see cref="FlatRange"/> of the whole) is drawn in <see cref="Bright"/>; so is one
+/// with no solid pixel at all (a hairline glyph at a small size, every alpha under <see cref="SolidAlpha"/>), which has no range to stretch. Hue says
+/// nothing in a tinted glyph: a red and a green disc come out alike, which is the point of a one-hue palette.
 /// </remarks>
-/// <param name="Dark">The colour of the glyph's darkest solid pixels.</param>
-/// <param name="Bright">The colour of its brightest.</param>
+/// <param name="Dark">The colour of the darkest solid pixels, of a glyph that spans the whole range and is bright for the most part.</param>
+/// <param name="Bright">The colour of the glyph's brightest solid pixels.</param>
 public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 {
     /// <summary>The alpha from which a pixel counts towards the glyph's range of brightness: its antialiased edge does not.</summary>
@@ -24,6 +31,18 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 
     /// <summary>A range of luma, as a part of the whole, below which a glyph counts as flat and is drawn in <see cref="Bright"/>.</summary>
     public const float FlatRange = 0.05f;
+
+    /// <summary>The least range of luma, as a part of the whole, that is stretched from <see cref="Dark"/> to <see cref="Bright"/>: a smaller one ends at Bright and begins that much short of Dark.</summary>
+    public const float LeastRange = 0.6f;
+
+    /// <summary>The part of a glyph's solid pixels, its brightest, that is drawn at <see cref="BrightFrom"/> or brighter.</summary>
+    public const float BrightShare = 0.25f;
+
+    /// <summary>
+    /// How far from <see cref="Dark"/> to <see cref="Bright"/> that part begins. At 0.7 it has 3:1 against black in the reds of pilot's night (<c>#400000</c> to
+    /// <c>#f00000</c>), whose brightest is 4.7:1 itself, and 3.9:1 in tianwen's (black to <c>#ff6a00</c>).
+    /// </summary>
+    public const float BrightFrom = 0.7f;
 
     // The tinted pixels of each glyph bitmap drawn, per tint, kept while the bitmap is: a renderer's cache holds the bitmap, so drawing the
     // same glyph again costs a look-up, and a bitmap the cache let go takes its tinted pixels with it.
@@ -57,25 +76,24 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
             throw new ArgumentException($"A glyph's bitmap is 4 bytes a pixel; {rgba.Length} is not a multiple of 4.", nameof(rgba));
         }
 
-        // The glyph's range of luma, over its solid pixels.
-        int lo = 255, hi = 0;
+        // How many of the solid pixels have each luma.
+        Span<int> solid = stackalloc int[256];
+        solid.Clear();
         for (var i = 0; i < rgba.Length; i += 4)
         {
             if (rgba[i + 3] >= SolidAlpha)
             {
-                var l = Luma(rgba[i], rgba[i + 1], rgba[i + 2]);
-                lo = Math.Min(lo, l);
-                hi = Math.Max(hi, l);
+                solid[Luma(rgba[i], rgba[i + 1], rgba[i + 2])]++;
             }
         }
-        var flat = hi - lo < FlatRange * 255f;
 
         // Each luma's colour, once: a glyph has far more pixels than there are lumas.
+        Span<float> along = stackalloc float[256];
+        Stretch(solid, along);
         Span<RGBAColor32> ramp = stackalloc RGBAColor32[256];
         for (var l = 0; l < 256; l++)
         {
-            var t = flat ? 1f : Math.Clamp((l - lo) / (float)(hi - lo), 0f, 1f);
-            ramp[l] = RGBAColor32.Lerp(Dark, Bright, t);
+            ramp[l] = RGBAColor32.Lerp(Dark, Bright, along[l]);
         }
 
         for (var i = 0; i < rgba.Length; i += 4)
@@ -86,6 +104,42 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
             into[i + 1] = c.Green;
             into[i + 2] = c.Blue;
             into[i + 3] = (byte)((a * c.Alpha + 127) / 255);
+        }
+    }
+
+    // How far from Dark (0) to Bright (1) each luma lies, from how many of the solid pixels have it.
+    private static void Stretch(ReadOnlySpan<int> solid, Span<float> along)
+    {
+        var lo = solid.IndexOfAnyExcept(0);
+        var hi = solid.LastIndexOfAnyExcept(0);
+        if (hi - lo < FlatRange * 255f)
+        {
+            // About one luma, or no solid pixel at all.
+            along.Fill(1f);
+            return;
+        }
+
+        var count = 0;
+        foreach (var pixels in solid)
+        {
+            count += pixels;
+        }
+
+        // The luma that BrightShare of the solid pixels have or exceed.
+        var share = hi;
+        for (var above = solid[hi]; above < BrightShare * count; above += solid[share])
+        {
+            share--;
+        }
+
+        var perLevel = 1f / Math.Max(hi - lo, LeastRange * 255f);
+        var isBright = 1f - (hi - share) * perLevel >= BrightFrom;
+        for (var l = 0; l < along.Length; l++)
+        {
+            var t = isBright ? 1f - (hi - l) * perLevel
+                : l < share ? BrightFrom - (share - l) * perLevel
+                : BrightFrom + (1f - BrightFrom) * (l - share) / (hi - share);
+            along[l] = Math.Clamp(t, 0f, 1f);
         }
     }
 

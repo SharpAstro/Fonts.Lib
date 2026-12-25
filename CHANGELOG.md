@@ -6,6 +6,24 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.4
+
+**A tinted colour glyph is readable at night, whatever its colours.** `GlyphTint` stretched a glyph from its darkest to its brightest solid
+pixel. A glyph of a few shades had its darker half in the tint's `Dark`, which on a dark page is not seen: the sun lost its rays, the
+snowflake its arms. A dark one with a highlight was seen as the highlight: a battery as three marks, a drop of water as a speck. The rim
+that 3.3 took away was darker than either and had hidden some of it, in COLR glyphs only.
+
+- **A range counts as 0.6 of the whole at least** (`GlyphTint.LeastRange`), so shades that lie close together stay close together.
+- **A quarter of the solid pixels** (`BrightShare`) **is drawn 0.7 of the way to `Bright` or further** (`BrightFrom`). What is darker is raised with
+  them and keeps its distance, what is brighter shares the rest of the way. It is a quarter and not half, for the pictures on a dark tile:
+  the Milky Way is read by its galaxy, and a sky raised to where a flat glyph is drowns it.
+- **No two pixels lie further apart than before,** so the grain of a dark body does not turn into specks.
+
+Over 1,372 emoji of each kind at 20 and 48 pixels per em, in tianwen's night (black to `#ff6a00`) and pilot's (`#400000` to `#f00000`):
+the brightest quarter of a glyph had less than 3:1 on black, which an icon needs, in 21 to 38 % of them with 3.2 and in 30 to 39 % with
+3.3. It has it in all of them now. The light of all of them together is 11 to 26 % more than with 3.2. Additive: three constants. A glyph
+drawn without a tint is as it was; a consumer that compares tinted ones with stored pictures has to renew them.
+
 ## 3.3
 
 **A colour glyph's soft edge has the glyph's own colour** (#56). Every colour bitmap of this library is straight alpha: a partly
