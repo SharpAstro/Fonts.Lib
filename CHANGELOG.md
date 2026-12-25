@@ -26,8 +26,10 @@ had: its brightest is 4.7:1 on black, so a tile with 3:1 leaves 1.6:1 at most fo
 
 Over 1,372 emoji of each kind at 20 and 48 pixels per em, in tianwen's night (black to `#ff6a00`) and pilot's (`#400000` to `#f00000`):
 the brightest quarter of a glyph had less than 3:1 on black, which an icon needs, in 21 to 38 % of them with 3.2 and in 30 to 39 % with
-3.3. It has it in all of them now. The light of all of them together is 11 to 26 % more than with 3.2. Additive: three constants. A glyph
-drawn without a tint is as it was; a consumer that compares tinted ones with stored pictures has to renew them.
+3.3. It has it in all of them now. These figures are of each solid pixel's colour at full strength; its coverage (alpha) is not counted,
+so a glyph as drawn, its partly covered pixels mixed with the black, can have less. The light of all of them together is 11 to 26 % more
+than with 3.2. Additive: three constants. A glyph drawn without a tint is as it was; a consumer that compares tinted ones with stored
+pictures has to renew them.
 
 ## 3.3
 
