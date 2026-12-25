@@ -5,13 +5,16 @@ namespace SharpAstro.Fonts.Tests.Rendering;
 
 /// <summary>
 /// <see cref="GlyphTint"/>, a colour glyph redrawn in a palette of one hue (pilot's night view, SharpAstro/.github#33): a COLR and a CBDT glyph come
-/// out in the tint's colours only, keep their own alpha, and span both colours; a glyph that is not a colour glyph and a flat one are what they
-/// should be; and the result is kept per glyph bitmap and tint.
+/// out in the tint's colours only, keep their own alpha, and span both colours; every emoji is readable on black in the night tints in use; a glyph
+/// that is not a colour glyph and a flat one are what they should be; and the result is kept per glyph bitmap and tint.
 /// </summary>
 public sealed class GlyphTintTests
 {
     // pilot's night: reds only.
     private static readonly GlyphTint Night = new(new RGBAColor32(0x40, 0x00, 0x00), new RGBAColor32(0xf0, 0x00, 0x00));
+
+    // tianwen's: black to the orange of its accent.
+    private static readonly GlyphTint OrangeNight = new(new RGBAColor32(0x00, 0x00, 0x00), new RGBAColor32(0xff, 0x6a, 0x00));
 
     // The first glyph of a fixture among the emoji blocks that has more than one colour, drawn as a renderer would ask for it. (The first of all, U+1F300, is one flat
     // blue: it spanned both colours only while its rim was too dark.)
@@ -79,6 +82,123 @@ public sealed class GlyphTintTests
         var reds = redOf.Values.ToList();
         (reds[^1] - reds[0]).ShouldBeGreaterThan(0x60, "the arrows (white) and the tile (blue) are far apart in red");
         reds.ShouldBe(reds.Order().ToList(), "a brighter pixel is never drawn in a darker red");
+    }
+
+    /// <summary>
+    /// Every emoji of a font is seen on black at the size of an icon: a quarter of its solid pixels has the 3:1 an icon needs. Stretched from its darkest to its
+    /// brightest pixel alone, a dark one with a highlight was seen as the highlight: a battery was three marks, a drop of water a speck.
+    /// </summary>
+    [Theory]
+    [InlineData(Fixtures.Noto_COLRv1)]
+    [InlineData(Fixtures.NotoColorEmoji)]
+    public void EveryEmojiIsSeenOnBlackAtNight(string fixture)
+    {
+        var rasterizer = new ManagedFontRasterizer();
+        var (glyphs, unseen) = (0, new List<string>());
+        foreach (var cp in Enumerable.Range(0x2600, 0x1C0).Concat(Enumerable.Range(0x1F300, 0x800)))
+        {
+            var glyph = rasterizer.RasterizeGlyph(Fixtures.Path(fixture), 20f, new Rune(cp));
+            if (!glyph.IsColored || ContrastsOnBlack(glyph).Length < 8)
+            {
+                continue;
+            }
+
+            glyphs++;
+            foreach (var (name, tint) in new[] { ("pilot", Night), ("tianwen", OrangeNight) })
+            {
+                var contrasts = ContrastsOnBlack(tint.Apply(glyph));
+                var quarter = contrasts[contrasts.Length * 3 / 4];
+                if (quarter < 3.0)
+                {
+                    unseen.Add($"U+{cp:X4} {quarter:F2}:1 in {name}'s");
+                }
+            }
+        }
+
+        glyphs.ShouldBeGreaterThan(1000, "the font's emoji were drawn");
+        unseen.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The planner's sun and snowflake and an asterisk, each of a few shades close together: their darker half came out as good as black, so the sun had no rays,
+    /// the snowflake was in pieces and the asterisk was gone. Up to 3.2 the rim that a colour glyph had was darker than all of it and hid this.
+    /// </summary>
+    [Theory]
+    [InlineData(0x2600)]
+    [InlineData(0x2744)]
+    [InlineData(0x2747)]
+    public void AGlyphOfAFewShadesKeepsItsShape(int codepoint)
+    {
+        var rasterizer = new ManagedFontRasterizer();
+        foreach (var pixelsPerEm in new[] { 16f, 20f, 32f, 48f })
+        {
+            var glyph = rasterizer.RasterizeGlyph(Fixtures.Path(Fixtures.Noto_COLRv1), pixelsPerEm, new Rune(codepoint));
+            glyph.IsColored.ShouldBeTrue();
+
+            // Pilot's brightest is 4.7:1 itself, tianwen's 7.3:1.
+            foreach (var (tint, middle, darkestTenth) in new[] { (Night, 2.7, 2.5), (OrangeNight, 3.0, 2.8) })
+            {
+                var contrasts = ContrastsOnBlack(tint.Apply(glyph));
+                contrasts[contrasts.Length / 2].ShouldBeGreaterThan(middle, $"the middle one of its pixels, at {pixelsPerEm} px");
+                contrasts[contrasts.Length / 10].ShouldBeGreaterThan(darkestTenth, $"its darkest tenth, at {pixelsPerEm} px");
+            }
+        }
+    }
+
+    /// <summary>🌌 is a galaxy on a dark sky, and is read by the galaxy. Raising the sky to where a flat glyph is would drown it.</summary>
+    [Fact]
+    public void ThePictureOnADarkTileStaysApartFromTheTile()
+    {
+        var glyph = new ManagedFontRasterizer().RasterizeGlyph(Fixtures.Path(Fixtures.Noto_COLRv1), 20f, new Rune(0x1F30C));
+
+        var contrasts = ContrastsOnBlack(OrangeNight.Apply(glyph));
+
+        (contrasts[contrasts.Length * 9 / 10] / contrasts[contrasts.Length / 4]).ShouldBeGreaterThan(1.8);
+    }
+
+    /// <summary>Greys as many as named at each luma, and how far from Dark to Bright each is drawn.</summary>
+    [Theory]
+    // The whole range and much of it bright: from one end to the other.
+    [InlineData(new[] { 0, 0, 128, 255 }, new[] { 0f, 0f, 0.502f, 1f })]
+    // Two shades close together: apart as far as they are, not from one end to the other.
+    [InlineData(new[] { 200, 200, 240, 240 }, new[] { 0.739f, 0.739f, 1f, 1f })]
+    // Dark with a highlight: the dark is the glyph.
+    [InlineData(new[] { 40, 40, 40, 40, 40, 40, 40, 40, 40, 240 }, new[] { 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 1f })]
+    // Two highlights on the dark share what is left up to Bright, so they are still told apart.
+    [InlineData(new[] { 40, 40, 40, 40, 40, 40, 40, 40, 140, 240 }, new[] { 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 0.85f, 1f })]
+    // What is darker than the brightest quarter keeps its distance from it.
+    [InlineData(new[] { 20, 20, 20, 20, 20, 20, 100, 100, 220, 220 }, new[] { 0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.3f, 0.7f, 0.7f, 1f, 1f })]
+    // The grain of a dark body stays grain, however bright the highlight.
+    [InlineData(new[] { 30, 31, 32, 33, 34, 34, 34, 34, 34, 240 }, new[] { 0.681f, 0.686f, 0.69f, 0.695f, 0.7f, 0.7f, 0.7f, 0.7f, 0.7f, 1f })]
+    public void HowABrightnessIsPlacedInTheTint(int[] lumas, float[] along)
+    {
+        var rgba = lumas.SelectMany(static l => new[] { (byte)l, (byte)l, (byte)l, (byte)255 }).ToArray();
+        var into = new byte[rgba.Length];
+
+        new GlyphTint(new RGBAColor32(0, 0, 0), new RGBAColor32(255, 0, 0)).Apply(rgba, into);
+
+        for (var i = 0; i < lumas.Length; i++)
+        {
+            ((float)into[i * 4]).ShouldBe(along[i] * 255f, 1.5f, $"luma {lumas[i]}");
+        }
+    }
+
+    // The contrast of each solid pixel on black (WCAG), from the least to the most.
+    private static double[] ContrastsOnBlack(in RgbaGlyphBitmap glyph)
+    {
+        static double Linear(byte c) => c <= 10 ? c / 255.0 / 12.92 : Math.Pow(((c / 255.0) + 0.055) / 1.055, 2.4);
+
+        var contrasts = new List<double>(glyph.Rgba.Length / 4);
+        for (var i = 0; i < glyph.Rgba.Length; i += 4)
+        {
+            if (glyph.Rgba[i + 3] >= GlyphTint.SolidAlpha)
+            {
+                contrasts.Add(((0.2126 * Linear(glyph.Rgba[i])) + (0.7152 * Linear(glyph.Rgba[i + 1])) + (0.0722 * Linear(glyph.Rgba[i + 2])) + 0.05) / 0.05);
+            }
+        }
+
+        contrasts.Sort();
+        return [.. contrasts];
     }
 
     [Fact]
