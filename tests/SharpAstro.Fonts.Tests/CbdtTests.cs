@@ -63,6 +63,30 @@ public class CbdtTests
         hasOpaque.ShouldBeTrue();
     }
 
+    // Drawn at another size than its picture's, a pixel is mixed from four of the picture's. The empty ones among them hold
+    // a dark green in Noto's pictures, and were mixed in as that, so the glyph had a rim.
+    [Theory]
+    [InlineData(24f)]
+    [InlineData(48f)]
+    [InlineData(150f)]
+    public void NotoColorEmoji_AFlatGlyphInAnotherSize_KeepsItsColourToTheEdge(float pixelsPerEm)
+    {
+        var font = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.NotoColorEmoji));
+        var bmp = font.RenderColor(font.GetGlyphId(0x1F300), pixelsPerEm);   // 🌀, one blue
+        bmp.ShouldNotBeNull();
+
+        int soft = 0, worst = 0;
+        for (var i = 0; i < bmp.Pixels.Length; i += 4)
+        {
+            if (bmp.Pixels[i + 3] < 32) continue;   // the picture's own faintest pixels are not exact
+            soft += bmp.Pixels[i + 3] < 255 ? 1 : 0;
+            worst = Math.Max(worst, Math.Max(Math.Abs(bmp.Pixels[i] - 31), Math.Max(Math.Abs(bmp.Pixels[i + 1] - 135), Math.Abs(bmp.Pixels[i + 2] - 253))));
+        }
+
+        soft.ShouldBeGreaterThan(20, "there is an edge to read");
+        worst.ShouldBeLessThanOrEqualTo(4);
+    }
+
     [Fact]
     public void DumpNotoColorEmoji_PngSamples()
     {

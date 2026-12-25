@@ -6,7 +6,10 @@ namespace SharpAstro.Fonts.Color;
 /// <see cref="Rasterizer.GlyphBitmap"/>: pixels right of pen, pixels above
 /// baseline.
 ///
-/// <para>Immutable. Pixels stored row-major as R,G,B,A (length = 4*W*H).</para>
+/// <para>Immutable. Pixels stored row-major as R,G,B,A (length = 4*W*H), and
+/// the colour is straight, never premultiplied: a partly covered pixel holds
+/// the glyph's colour and its coverage, and whoever draws it multiplies the
+/// two.</para>
 /// </summary>
 public sealed class ColorBitmap
 {
@@ -41,16 +44,17 @@ public sealed class ColorBitmap
         if (srcA == 0) return;
 
         var i = (y * Width + x) * 4;
-        var dstR = Pixels[i];
-        var dstG = Pixels[i + 1];
-        var dstB = Pixels[i + 2];
-        var dstA = Pixels[i + 3];
 
-        // Standard SVG/CSS source-over with non-premultiplied alpha.
-        var inv = 255 - srcA;
-        Pixels[i]     = (byte)((color.Red * srcA + dstR * inv + 127) / 255);
-        Pixels[i + 1] = (byte)((color.Green * srcA + dstG * inv + 127) / 255);
-        Pixels[i + 2] = (byte)((color.Blue * srcA + dstB * inv + 127) / 255);
-        Pixels[i + 3] = (byte)Math.Min(255, srcA + (dstA * inv + 127) / 255);
+        // Standard SVG/CSS source-over with non-premultiplied alpha: each colour counts for its own alpha, the one below
+        // for what the one above leaves of it, and their sum is divided out again. Without that a colour on an empty
+        // pixel is the colour times its alpha, which whoever draws the bitmap multiplies once more: a dark rim round
+        // every COLR glyph (#56). The weights are in 255ths of an alpha; on an opaque pixel they add up to 255 * 255.
+        var above = srcA * 255;
+        var below = Pixels[i + 3] * (255 - srcA);
+        var both = above + below;
+        Pixels[i]     = (byte)((color.Red * above + Pixels[i] * below + both / 2) / both);
+        Pixels[i + 1] = (byte)((color.Green * above + Pixels[i + 1] * below + both / 2) / both);
+        Pixels[i + 2] = (byte)((color.Blue * above + Pixels[i + 2] * below + both / 2) / both);
+        Pixels[i + 3] = (byte)((both + 127) / 255);
     }
 }

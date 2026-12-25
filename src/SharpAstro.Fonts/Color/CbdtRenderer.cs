@@ -76,16 +76,22 @@ internal static class CbdtRenderer
                 var i01 = (y1 * sw + x0) * 4;
                 var i11 = (y1 * sw + x1) * 4;
                 var di = (y * dw + x) * 4;
-                for (var c = 0; c < 4; c++)
+
+                // Each of the four gives its colour by its share of the pixel times its own alpha. An empty one has none to
+                // give, whatever the PNG holds there: Noto's hold a dark green, which was a rim round every glyph (#56).
+                var w00 = (1f - tx) * (1f - ty) * src[i00 + 3];
+                var w10 = tx * (1f - ty) * src[i10 + 3];
+                var w01 = (1f - tx) * ty * src[i01 + 3];
+                var w11 = tx * ty * src[i11 + 3];
+                var alpha = w00 + w10 + w01 + w11;
+                if (alpha < 0.5f) continue;   // comes out as 0: left empty
+
+                for (var c = 0; c < 3; c++)
                 {
-                    var c00 = src[i00 + c];
-                    var c10 = src[i10 + c];
-                    var c01 = src[i01 + c];
-                    var c11 = src[i11 + c];
-                    var top = c00 + (c10 - c00) * tx;
-                    var bot = c01 + (c11 - c01) * tx;
-                    dst[di + c] = (byte)Math.Clamp((int)(top + (bot - top) * ty + 0.5f), 0, 255);
+                    var mixed = (src[i00 + c] * w00 + src[i10 + c] * w10 + src[i01 + c] * w01 + src[i11 + c] * w11) / alpha;
+                    dst[di + c] = (byte)Math.Clamp((int)(mixed + 0.5f), 0, 255);
                 }
+                dst[di + 3] = (byte)Math.Clamp((int)(alpha + 0.5f), 0, 255);
             }
         }
         return dst;

@@ -25,7 +25,6 @@ public static class ColrRenderer
     public static ColorBitmap? TryRender(OpenTypeFont font, uint glyphId, float pixelsPerEm)
     {
         if (font.Colr is null) return null;
-        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<RGBAColor32>();
 
         // Generous square surface; we crop after rendering.
         var px = (int)MathF.Ceiling(pixelsPerEm);
@@ -33,39 +32,41 @@ public static class ColrRenderer
         var surface = new ColorBitmap(new byte[surfaceSize * surfaceSize * 4],
             surfaceSize, surfaceSize, 0, 0);
 
+        return RenderOnto(surface, font, glyphId, pixelsPerEm) ? Crop(surface, baselineY: surfaceSize * 0.5f) : null;
+    }
+
+    /// <summary>
+    /// Puts the layers of a color glyph on <paramref name="surface"/>, over what it holds, with the glyph's origin in
+    /// its middle. False if this font / GID has no COLR data.
+    /// </summary>
+    internal static bool RenderOnto(ColorBitmap surface, OpenTypeFont font, uint glyphId, float pixelsPerEm)
+    {
+        if (font.Colr is not { } colr) return false;
+        var palette = font.Cpal?.GetPalette(0).ToArray() ?? Array.Empty<RGBAColor32>();
+
         // Base transform: design-units → surface-pixel-space.
         //   px_x = font_x * scale + cx
         //   px_y = -font_y * scale + cy   (font Y-up → surface Y-down)
         // We center the design-unit origin at the surface center so glyphs that
         // extend in either direction have room. Final crop tightens bounds.
         var scale = pixelsPerEm / font.UnitsPerEm;
-        var cx = surfaceSize * 0.5f;
-        var cy = surfaceSize * 0.5f;
+        var cx = surface.Width * 0.5f;
+        var cy = surface.Height * 0.5f;
         var rootXform = new Matrix3x2(scale, 0, 0, -scale, cx, cy);
 
         // Capture normalized coords for Var* paint evaluation.
         var normalizedCoords = font.NormalizedCoords;
 
-        var rendered = false;
-        if (font.Colr.TryGetV1RootPaint(glyphId, out var rootPaint))
+        if (colr.TryGetV1RootPaint(glyphId, out var rootPaint))
         {
             RenderPaint(font, rootPaint, surface, palette, rootXform, normalizedCoords);
-            rendered = true;
-        }
-        else
-        {
-            var v0Layers = font.Colr.GetV0Layers(glyphId);
-            if (v0Layers.Length > 0)
-            {
-                foreach (var layer in v0Layers)
-                    RenderLayerV0(font, layer, surface, palette, rootXform);
-                rendered = true;
-            }
+            return true;
         }
 
-        if (!rendered) return null;
-
-        return Crop(surface, baselineY: cy);
+        var v0Layers = colr.GetV0Layers(glyphId);
+        foreach (var layer in v0Layers)
+            RenderLayerV0(font, layer, surface, palette, rootXform);
+        return v0Layers.Length > 0;
     }
 
     // ---- v0 ----------------------------------------------------------------
@@ -455,30 +456,17 @@ public static class ColrRenderer
         RenderPaint(font, composite.Source,   srcSurface,      palette, xform, normalizedCoords);
 
         // Composite srcSurface over backdropSurface into the main surface using the specified mode.
-        var dst = surface.Pixels;
-        for (var i = 0; i < w * h; i++)
+        for (var y = 0; y < h; y++)
         {
-            var pi = i * 4;
+            for (var x = 0; x < w; x++)
+            {
+                var pi = (y * w + x) * 4;
 
-            // The two pixels put together, as a non-premultiplied byte colour, and then
-            // source-over blend the composite result onto the main surface.
-            (byte outR8, byte outG8, byte outB8, byte outA8) = CompositePixel(composite.Mode, backdropPixels.AsSpan(pi, 4), srcPixels.AsSpan(pi, 4));
-            if (outA8 == 0) continue;
-
-            // Composite result over the destination surface using source-over.
-            var dstPrev_a = dst[pi + 3];
-            var srcA_f = outA8 / 255f;
-            var dstA_f = dstPrev_a / 255f;
-            var resA_f = srcA_f + dstA_f * (1f - srcA_f);
-            var resA8 = (byte)(int)Math.Clamp(MathF.Round(resA_f * 255f), 0f, 255f);
-
-            if (resA8 == 0) { dst[pi] = dst[pi + 1] = dst[pi + 2] = dst[pi + 3] = 0; continue; }
-
-            var inv2 = 255 - outA8;
-            dst[pi]     = (byte)((outR8 * outA8 + dst[pi]     * inv2 + 127) / 255);
-            dst[pi + 1] = (byte)((outG8 * outA8 + dst[pi + 1] * inv2 + 127) / 255);
-            dst[pi + 2] = (byte)((outB8 * outA8 + dst[pi + 2] * inv2 + 127) / 255);
-            dst[pi + 3] = (byte)Math.Min(255, outA8 + (dst[pi + 3] * inv2 + 127) / 255);
+                // The two pixels put together, as a non-premultiplied byte colour, and then
+                // source-over blend the composite result onto the main surface.
+                var (r, g, b, a) = CompositePixel(composite.Mode, backdropPixels.AsSpan(pi, 4), srcPixels.AsSpan(pi, 4));
+                surface.BlendOver(x, y, new RGBAColor32(r, g, b, a), 255);
+            }
         }
     }
 

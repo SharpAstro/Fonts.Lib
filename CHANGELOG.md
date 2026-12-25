@@ -6,6 +6,21 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.3
+
+**A colour glyph's soft edge has the glyph's own colour** (#56). Every colour bitmap of this library is straight alpha: a partly
+covered pixel holds the colour and the coverage, and whoever draws it multiplies the two. Two places did not keep to that, and
+nearly every emoji had a rim, which showed on a light page.
+
+- **COLR:** a layer put on an empty pixel was written as its colour times its alpha, so the edge was darkened twice.
+  `ColorBitmap.BlendOver` divides by the resulting alpha now, and a `PaintComposite` ends in it too, where it had a copy of the same sum.
+- **CBDT:** a glyph drawn at another size than its picture's mixes each pixel from four, and the empty ones counted with the colour
+  their PNG holds (a dark green in Noto's). Each counts by its coverage now.
+
+What changes, over 1,372 emoji of each kind at 20 and 48 pixels per em: no size and no position; the coverage of 8 pixels, by a level;
+1 full pixel in 350 or fewer, by a level. Of the partly covered pixels, drawn on white, 94 % of COLR's and 43 % of CBDT's change by more
+than two levels, the most by 64. A consumer that compares colour glyphs with stored pictures has to renew them.
+
 ## 3.2
 
 `SmoothRasterizer` is an adapter over SharpAstro.Raster's `PolygonRasterizer`, so the org has one scan converter. It
