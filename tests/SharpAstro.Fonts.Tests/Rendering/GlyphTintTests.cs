@@ -13,19 +13,20 @@ public sealed class GlyphTintTests
     // pilot's night: reds only.
     private static readonly GlyphTint Night = new(new RGBAColor32(0x40, 0x00, 0x00), new RGBAColor32(0xf0, 0x00, 0x00));
 
-    // The first colour glyph of a fixture among the emoji blocks, drawn as a renderer would ask for it.
-    private static RgbaGlyphBitmap FirstColourGlyph(string fixture)
+    // The first glyph of a fixture among the emoji blocks that has more than one colour, drawn as a renderer would ask for it. (The first of all, U+1F300, is one flat
+    // blue: it spanned both colours only while its rim was too dark.)
+    private static RgbaGlyphBitmap FirstGlyphOfSeveralColours(string fixture)
     {
         var rasterizer = new ManagedFontRasterizer();
         for (var cp = 0x1F300; cp < 0x1F700; cp++)
         {
             var glyph = rasterizer.RasterizeGlyph(Fixtures.Path(fixture), 48f, new Rune(cp));
-            if (glyph.IsColored && glyph.Width > 0)
+            if (glyph.IsColored && Enumerable.Range(0, glyph.Rgba.Length / 4).Where(i => glyph.Rgba[i * 4 + 3] == 255).Select(i => (glyph.Rgba[i * 4], glyph.Rgba[i * 4 + 1], glyph.Rgba[i * 4 + 2])).Distinct().Count() > 1)
             {
                 return glyph;
             }
         }
-        throw new InvalidOperationException($"{fixture} has no colour glyph in U+1F300 to U+1F6FF");
+        throw new InvalidOperationException($"{fixture} has no glyph of several colours in U+1F300 to U+1F6FF");
     }
 
     [Theory]
@@ -33,7 +34,7 @@ public sealed class GlyphTintTests
     [InlineData(Fixtures.NotoColorEmoji)]
     public void AColourGlyphComesOutInTheTintsColoursOnly_WithItsOwnAlpha_FromOneEndToTheOther(string fixture)
     {
-        var glyph = FirstColourGlyph(fixture);
+        var glyph = FirstGlyphOfSeveralColours(fixture);
 
         var tinted = Night.Apply(glyph);
 
@@ -118,7 +119,7 @@ public sealed class GlyphTintTests
     [Fact]
     public void TheResultIsKeptPerGlyphAndTint_AndTheGlyphIsNotChanged()
     {
-        var glyph = FirstColourGlyph(Fixtures.NotoColorEmoji);
+        var glyph = FirstGlyphOfSeveralColours(Fixtures.NotoColorEmoji);
         var before = glyph.Rgba.ToArray();
         var other = new GlyphTint(new RGBAColor32(0, 0, 0x40), new RGBAColor32(0, 0, 0xf0));
 

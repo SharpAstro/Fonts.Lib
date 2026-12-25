@@ -39,6 +39,14 @@ neither.
 - **`SceneRasterizerBrowserTests`' `filter-*` documents are the oracle for the READER's filter rules too** (Codecs has
   no pictures to filter). Every edge in them is on a whole pixel on purpose.
 
+## A colour bitmap is straight alpha (3.3)
+
+`ColorBitmap` and a coloured `RgbaGlyphBitmap` hold a pixel's colour and its coverage, never the two multiplied; the
+drawing side multiplies. What puts one layer on another divides by the resulting alpha (`ColorBitmap.BlendOver`, the one
+place for COLR), and what mixes neighbouring pixels weights them by their alpha (`CbdtRenderer.ResampleBilinear`,
+`SceneRasterizer`'s `Texel`): an empty pixel's colour means nothing. Held by `ColrTests`'
+`..._ABitmapPutOnWhite_IsItsLayersPutOnWhite` and `CbdtTests`' `..._KeepsItsColourToTheEdge`.
+
 ## Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow

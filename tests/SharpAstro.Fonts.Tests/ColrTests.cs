@@ -1,3 +1,5 @@
+using SharpAstro.Fonts.Tables.Colr;
+
 namespace SharpAstro.Fonts.Tests;
 
 public class ColrTests
@@ -123,6 +125,94 @@ public class ColrTests
         field.A.ShouldBe((byte)255);
         var eagle = PixelAt(bmp, 0.5f, 0.5f);
         ((int)eagle.R + eagle.G + eagle.B).ShouldBeLessThan(30);
+    }
+
+    // ---- The bitmap's colours are straight, not premultiplied ---------------------------------------------------------
+
+    // A colour put on an empty pixel was written as that colour times its alpha. Whoever draws the bitmap multiplies by
+    // the alpha itself (a tint, a scene, a renderer's atlas), so the soft edge of a COLR glyph was darkened twice and
+    // had a dark rim, which CBDT and SVG glyphs, whose bitmaps are straight, do not have.
+    //
+    // So a glyph on a white page has to be the same picture whether its finished bitmap is put on the page or each of its
+    // layers is: on a page that is opaque there is nothing to get wrong.
+    [Theory]
+    [InlineData(0x1F534)]   // 🔴
+    [InlineData(0x1F504)]   // 🔄
+    [InlineData(0x1F600)]   // 😀 many layers and gradients
+    [InlineData(0x1F4BB)]   // 💻 a PaintComposite (SrcIn) among them
+    public void NotoCOLRv1_ABitmapPutOnWhite_IsItsLayersPutOnWhite(int codepoint)
+    {
+        var font = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.Noto_COLRv1));
+        WorstOnWhite(font, font.GetGlyphId((uint)codepoint)).ShouldBeLessThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public void NotoCOLRv1_AFlagPutOnWhite_IsItsLayersPutOnWhite()
+    {
+        // The flag of Albania is one PaintComposite (SoftLight) from edge to edge.
+        WorstOnWhite(OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.Noto_COLRv1)), 3750).ShouldBeLessThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public void ColrV0_ABitmapPutOnWhite_IsItsLayersPutOnWhite()
+    {
+        var font = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.BabelStoneXiangqiColour));
+        WorstOnWhite(font, font.GetGlyphId(0x1FA60)).ShouldBeLessThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public void AColourPutOnAnEmptyPixel_IsThatColour()
+    {
+        var pixel = new ColorBitmap(new byte[4], 1, 1, 0, 0);
+        pixel.BlendOver(0, 0, new RGBAColor32(224, 55, 94, 255), 47);
+        pixel.Pixels.ShouldBe([224, 55, 94, 47]);
+    }
+
+    [Fact]
+    public void AColourPutOnAnother_IsWhatCompositingMakesOfTheTwo()
+    {
+        byte[] alphas = [0, 1, 47, 128, 200, 254, 255];
+        foreach (var under in alphas)
+        {
+            foreach (var over in alphas)
+            {
+                byte[] below = [30, 200, 0, under];
+                var pixel = new ColorBitmap([.. below], 1, 1, 0, 0);
+                pixel.BlendOver(0, 0, new RGBAColor32(224, 55, 255, 255), over);
+
+                var (r, g, b, a) = ColrRenderer.CompositePixel(CompositeMode.SrcOver, below, [224, 55, 255, over]);
+                byte[] composited = over == 0 ? below : [r, g, b, a];   // nothing put on a pixel leaves it alone, an empty one's colour too
+                for (var i = 0; i < 4; i++)
+                {
+                    Math.Abs(pixel.Pixels[i] - composited[i]).ShouldBeLessThanOrEqualTo(1, $"channel {i}, {over} on {under}: {string.Join(' ', pixel.Pixels)} for {string.Join(' ', composited)}");
+                }
+            }
+        }
+    }
+
+    /// <summary>The most levels a channel is off where a glyph's bitmap is put on white, from its layers put there one by one.</summary>
+    private static int WorstOnWhite(OpenTypeFont font, uint glyph)
+    {
+        const int Size = 160;
+        var layers = new ColorBitmap(new byte[Size * Size * 4], Size, Size, 0, 0);
+        Array.Fill(layers.Pixels, (byte)255);
+        ColrRenderer.RenderOnto(layers, font, glyph, 48f).ShouldBeTrue();
+        var bitmap = new ColorBitmap(new byte[Size * Size * 4], Size, Size, 0, 0);
+        ColrRenderer.RenderOnto(bitmap, font, glyph, 48f).ShouldBeTrue();
+
+        int soft = 0, worst = 0;
+        for (var i = 0; i < bitmap.Pixels.Length; i += 4)
+        {
+            int alpha = bitmap.Pixels[i + 3];
+            soft += alpha is > 0 and < 255 ? 1 : 0;
+            for (var c = 0; c < 3; c++)
+            {
+                worst = Math.Max(worst, Math.Abs((bitmap.Pixels[i + c] * alpha + 255 * (255 - alpha) + 127) / 255 - layers.Pixels[i + c]));
+            }
+        }
+
+        soft.ShouldBeGreaterThan(20, "there is an edge to read");
+        return worst;
     }
 
     private static (byte R, byte G, byte B, byte A) PixelAt(ColorBitmap bmp, float fx, float fy)
