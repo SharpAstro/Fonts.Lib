@@ -18,6 +18,10 @@ namespace SharpAstro.Fonts.Rendering;
 /// with a highlight, a battery or a drop of water, is seen as its highlight. They are raised with all that is darker, which keeps its distance from
 /// them, and what is brighter shares the rest of the way: no two pixels come to lie further apart than the stretch alone would have them.</item>
 /// </list>
+/// The second limit has a cost. A symbol that covers less than <see cref="BrightShare"/> of its tile (⏸, ▶, ⛔, 🚺, 🆔) leaves the tile as the part that is
+/// raised to <see cref="BrightFrom"/>, so the symbol hardly stands off it: a white one has 1.5:1 on the tile in pilot's night and 1.9:1 in tianwen's. Pilot's
+/// brightest is 4.7:1 on black, so no rule can give such a tile 3:1 on black and the symbol more than 1.6:1 on the tile; the tile is kept.
+///
 /// A glyph whose solid pixels are all about as bright (a range under <see cref="FlatRange"/> of the whole) is drawn in <see cref="Bright"/>; so is one
 /// with no solid pixel at all (a hairline glyph at a small size, every alpha under <see cref="SolidAlpha"/>), which has no range to stretch. Hue says
 /// nothing in a tinted glyph: a red and a green disc come out alike, which is the point of a one-hue palette.
@@ -40,7 +44,8 @@ public readonly record struct GlyphTint(RGBAColor32 Dark, RGBAColor32 Bright)
 
     /// <summary>
     /// How far from <see cref="Dark"/> to <see cref="Bright"/> that part begins. At 0.7 it has 3:1 against black in the reds of pilot's night (<c>#400000</c> to
-    /// <c>#f00000</c>), whose brightest is 4.7:1 itself, and 3.9:1 in tianwen's (black to <c>#ff6a00</c>).
+    /// <c>#f00000</c>), whose brightest is 4.7:1 itself, and 3.9:1 in tianwen's (black to <c>#ff6a00</c>). Icons also rest on rows lighter than black: on
+    /// tianwen's selected row (<c>#3a1000</c>) it still has 3.1:1, where the least part that has 3:1 on black (about 0.59) would have 2.4:1.
     /// </summary>
     public const float BrightFrom = 0.7f;
 
