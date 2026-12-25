@@ -6,6 +6,26 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.5
+
+**A tinted colour glyph keeps its outline.** `GlyphTint` began its stretch at a glyph's darkest solid pixels, whatever they were, and drew them in the
+tint's `Dark`. Those are often the outline: a white house lost its red roof, a target its outer ring, a fire its outer flames, on black and more so on a
+lit row. Up to 3.2 the dark rim round every COLR glyph took that place and hid it; 3.4, which was judged by averages, brought it out.
+
+- **All but 0.15 of the solid pixels** (`DarkShare`), **its darkest, are drawn 0.4 of the way to `Bright` or further** (`DarkFrom`), or as far as they are
+  bright beside the glyph's brightest one where that is less, so black stays `Dark`. At 0.4 a pixel has 1.5:1 on the lightest ground an icon rests on
+  in the nights of pilot (`#4d0000`) and of tianwen (`#3a1000`).
+- **Nothing is drawn darker than with 3.4**, so what that version says of a glyph's brightest quarter holds as it did.
+
+Over 1,372 emoji of each kind at 20 and 48 pixels per em: 90 to 92 % of a glyph's solid pixels have those 1.5:1, where it was 84 to 86 % with 3.4 and 65 to
+75 % with 3.2. Of the COLR ones 76 to 110 had more than 3 % of their pixels fewer there with 3.4 than with 3.2, and up to 18 more than 20 % fewer; it is
+3 to 20 now, and none by 20 %. As in 3.4 the figures are of each pixel's colour at full strength.
+
+**The cost:** the parts inside a glyph lie a little closer together. From the white arrows of 🔄 to their tile there is 3.1:1 in tianwen's night and 2.1:1 in
+pilot's, where 3.4 had 3.4:1 and 2.2:1 and 3.2 had 2.7:1 and 1.9:1; from the sign of ♿ to its tile 3.3:1 and 2.1:1, where 3.4 had 4.2:1 and 2.5:1. The light of all
+emoji together is 4 % more than with 3.4. Additive: two constants. A glyph drawn without a tint is as it was; a consumer that compares tinted ones with
+stored pictures has to renew them.
+
 ## 3.4
 
 **A tinted colour glyph is readable at night, whatever its colours.** `GlyphTint` stretched a glyph from its darkest to its brightest solid
