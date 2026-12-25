@@ -87,6 +87,7 @@ public sealed class GlyphTintTests
     /// <summary>
     /// Every emoji of a font is seen on black at the size of an icon: a quarter of its solid pixels has the 3:1 an icon needs. Stretched from its darkest to its
     /// brightest pixel alone, a dark one with a highlight was seen as the highlight: a battery was three marks, a drop of water a speck.
+    /// The contrast is of each solid pixel's colour at full strength: its coverage (alpha) is not counted, so a glyph as drawn over black can have less.
     /// </summary>
     [Theory]
     [InlineData(Fixtures.Noto_COLRv1)]
