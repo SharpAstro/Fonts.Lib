@@ -8,7 +8,8 @@
     <Description>Pure-managed, MIT-licensed C# OpenType / TrueType font loader and rasterizer.</Description>
     <PackageTags>font opentype truetype rasterizer glyph text pure-managed aot</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>
-    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <!-- IO/MappedFontFile.cs takes the pointer of a mapped view. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <!-- No VersionPrefix here: it derives from VersionMajorMinor in the repo-root
          Directory.Build.props, so this package and SharpAstro.Fonts.Shaping cannot disagree.
