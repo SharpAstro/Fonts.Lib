@@ -63,6 +63,24 @@ Known approximations vs FreeType:
   FreeType-reference harness is the prerequisite for any serious
   hinting-fidelity work. (`FreeTypeBindings` is a sibling repo in the org root,
   so the binding layer already exists — this is a harness, not a port.)
+- **Two arithmetic faults, FIXED (#62).** `DIV` rounded to nearest where FreeType
+  truncates toward zero. The hinting scale was held in 1/4096ths, and an inexact
+  negative product came out 1/64 px low; it is now 16.16, rounded half away from
+  zero. Together they tore letters apart in Patrick Hand (hinted by ttfautohint
+  0.94). `F26Dot6Tests` and `PatrickHand_HintingMovesNoTopOrBottomFar` hold them.
+- **A safety net for the next such fault (#62).** A hinted outline whose top or
+  bottom is more than 5 px (`HintingPipeline.MaxVerticalMovePx`) from the plain
+  one is dropped for the plain one. It misses torn glyphs that stay inside that,
+  most of all at small sizes.
+- **Open: hinted rows still differ from FreeType.** With both faults corrected,
+  and measured against FreeType 2.14.3 at 12, 20, 40 and 100 px, a glyph is on
+  another pixel row in 273, 332, 260 and 179 of Noto Sans's 2397 glyphs (13 by two
+  rows or more at 12 px), and in 95, 81, 116 and 134 of DejaVu Sans's 1031 (39 by
+  two or more at 100 px). Measured but not looked into. Above 200 px some glyphs
+  move so far that the net above drops them. A likely cause, not proved:
+  `INSTCTRL` is never honoured (its value is lost in the cast to `byte`, and
+  nothing reads `InstructControl`), so a `prep` that turns hinting off above a
+  size (ttfautohint's `-G 200`, as in Patrick Hand) is hinted anyway.
 - **Three compounding interpreter defects — FIXED.** The `g`/`x` hang, the `t`
   1-pixel collapse and the deformed Arabic letterforms were all one story, and
   each defect hid the next. Kept because the *reason* nothing caught them is the

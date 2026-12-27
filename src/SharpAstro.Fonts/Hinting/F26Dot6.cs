@@ -26,10 +26,12 @@ internal static class F26Dot6
         return (int)((prod + 32) >> 6);
     }
 
+    /// <summary>The DIV instruction: <c>a * 64 / b</c>, truncated toward zero (FreeType's
+    /// <c>FT_MulDiv_No_Round</c>). Font programs count loops with it, so rounding to nearest runs one once too
+    /// often.</summary>
     public static int Div(int a, int b)
     {
         if (b == 0) return a < 0 ? int.MinValue : int.MaxValue;
-        var num = ((long)a) << 6;
-        return (int)((num + (b >> 1)) / b);
+        return (int)(((long)a << 6) / b);
     }
 }

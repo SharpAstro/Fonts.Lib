@@ -14,11 +14,11 @@ internal sealed class HintingSnapshot
     public readonly Zone Twilight;          // twilight zone (zone 0)
     public readonly GraphicsState Gs;       // graphics state after prep
     public readonly float Ppem;
-    public readonly int Scale26_6;
+    public readonly long Scale16_16;
     public readonly int StackSize;
 
     public HintingSnapshot(Interpreter.Function[] functions, int[] cvt, int[] storage,
-        Zone twilight, GraphicsState gs, float ppem, int scale, int stackSize)
+        Zone twilight, GraphicsState gs, float ppem, long scale, int stackSize)
     {
         Functions = functions;
         Cvt = cvt;
@@ -26,7 +26,7 @@ internal sealed class HintingSnapshot
         Twilight = twilight;
         Gs = gs;
         Ppem = ppem;
-        Scale26_6 = scale;
+        Scale16_16 = scale;
         StackSize = stackSize;
     }
 }
@@ -73,7 +73,9 @@ internal sealed class Interpreter
 
     // ---- Scaling --------------------------------------------------------
     private float _ppem;
-    private int _scale_26_6; // pixels per font-unit, F26.6
+    // F26.6 pixels per font unit, in 16.16 as FreeType keeps it. A long: a large size on a font of few units per
+    // em is past an int.
+    private long _scale16_16;
 
     private const int MaxFunctionId = 256;
 
@@ -104,7 +106,7 @@ internal sealed class Interpreter
         _twilight = snap.Twilight.Clone();
         _gs = snap.Gs;
         _ppem = snap.Ppem;
-        _scale_26_6 = snap.Scale26_6;
+        _scale16_16 = snap.Scale16_16;
         _cvtFunits = null; // not needed for per-glyph execution
     }
 
@@ -112,7 +114,7 @@ internal sealed class Interpreter
     /// (call after fpgm + prep have run).</summary>
     public HintingSnapshot TakeSnapshot() => new(
         _functions, (int[])_cvt.Clone(), (int[])_storage.Clone(),
-        _twilight.Clone(), _gs, _ppem, _scale_26_6, _stack.Length);
+        _twilight.Clone(), _gs, _ppem, _scale16_16, _stack.Length);
 
     /// <summary>Run the font program (fpgm) — defines functions reused later.</summary>
     public void RunFpgm(byte[] fpgm)
@@ -125,7 +127,9 @@ internal sealed class Interpreter
     public void OnSizeChange(float ppem, int unitsPerEm, byte[] prep)
     {
         _ppem = ppem;
-        _scale_26_6 = (int)MathF.Round(ppem * 64f / unitsPerEm * 64f); // ppem px / upem font-units, in F26.6
+        // FreeType's FT_DivFix(ppem in F26.6, unitsPerEm). Any coarser and every point is scaled wrong by enough to
+        // tip a blue zone over a rounding edge: in 1/4096ths, 20 px at 1000 units per em was 82 for 81.92.
+        _scale16_16 = (long)Math.Round(ppem * 64.0 * 65536.0 / unitsPerEm, MidpointRounding.AwayFromZero);
         // CVT values are in font units; scale to pixels.
         if (_cvtFunits is not null)
             for (var i = 0; i < _cvtFunits.Length; i++)
@@ -152,12 +156,14 @@ internal sealed class Interpreter
 
     private int ScaleFunits(int funits)
     {
-        // Round-to-nearest: truncating with `>> 6` rounds toward zero, which loses
+        // Round-to-nearest, halves away from zero (FreeType's FT_MulFix): truncating loses
         // a half-bit on every scaled FUnit and propagates into MIRP/MDAP rounding
         // (e.g. cap-height 1493 funits at 24 ppem comes out at 1119 vs. 1120,
-        // which then rounds to 17 px instead of 18 px).
-        var product = (long)funits * _scale_26_6;
-        return (int)((product + (product >= 0 ? 32 : -32)) >> 6);
+        // which then rounds to 17 px instead of 18 px). A shift rounds down, so a negative
+        // product is shifted as its magnitude.
+        var product = funits * _scale16_16;
+        var magnitude = (Math.Abs(product) + 0x8000) >> 16;
+        return (int)(product < 0 ? -magnitude : magnitude);
     }
 
     /// <summary>Convert a design-unit (FUnit) value to scaled F26.6 pixels using

@@ -118,13 +118,14 @@ public sealed class OpenTypeFont
     internal readonly System.Collections.Concurrent.ConcurrentDictionary<float, Hinting.HintingSnapshot>
         HintingSnapshots = new();
 
-    /// <summary>(glyphId, ppem) pairs whose hint program blew the instruction budget. Without
-    /// this, a glyph with a non-terminating program re-burns the whole budget on every single
+    /// <summary>(glyphId, ppem) pairs that are drawn unhinted: the hint program blew the instruction budget, or
+    /// left the outline far above or below the plain one (<see cref="Hinting.HintingPipeline.MaxVerticalMovePx"/>).
+    /// Without this, a glyph with a non-terminating program re-burns the whole budget on every single
     /// render: laying out "Handgloves quick brown fox" at 13ppem in NotoSans-Regular hits two
     /// such glyphs three times, which measured 147 ms against 3.6 ms unhinted. Memoizing the
     /// verdict makes it a one-off cost per glyph and size.</summary>
     internal readonly System.Collections.Concurrent.ConcurrentDictionary<(uint GlyphId, float Ppem), bool>
-        HintingBudgetFailures = new();
+        HintingFallbacks = new();
 
     /// <summary>True if this font carries COLR + CPAL color glyph data.</summary>
     public bool HasColorGlyphs => Colr is not null && Cpal is not null;
@@ -588,7 +589,9 @@ public sealed class OpenTypeFont
     /// <summary>
     /// Load and hint a TrueType glyph outline at <paramref name="pixelsPerEm"/>.
     /// Returns null if the font has no hinting tables or no 'glyf' (use the
-    /// unhinted <see cref="LoadGlyphOutline"/> path instead). For glyphs without
+    /// unhinted <see cref="LoadGlyphOutline"/> path instead), and also for a glyph
+    /// whose hint program does not terminate or moves its top or bottom more than
+    /// 5 px from the plain one. For glyphs without
     /// a per-glyph instruction stream the returned outline is unhinted but
     /// still scaled to pixel coordinates.
     ///
@@ -611,8 +614,9 @@ public sealed class OpenTypeFont
 
     /// <summary>
     /// Rasterize a hinted TrueType glyph. Falls back to <see cref="RenderGlyph"/>
-    /// when the font has no hinting tables, when the glyph is CFF-flavored, or
-    /// when the outline is empty.
+    /// when the font has no hinting tables, when the glyph is CFF-flavored, when
+    /// the outline is empty, or when hinting is given up for this glyph (see
+    /// <see cref="LoadHintedOutline"/>).
     /// </summary>
     public GlyphBitmap RenderGlyphHinted(uint glyphId, float pixelsPerEm,
         int subSamples = SmoothRasterizer.DefaultSubSamples)
