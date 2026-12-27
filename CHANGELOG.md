@@ -6,6 +6,19 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.8
+
+**Hinting no longer tears letters apart** in fonts hinted by ttfautohint (#62, seen in Patrick Hand). No API change; hinted bitmaps change.
+
+- **`DIV` truncates toward zero**, as TrueType has it. Rounding to nearest ran a loop of ttfautohint's font program once too often, so n, f, g, b, D,
+  T, L, A and 5 among others came apart. Such letters are whole again.
+- **The hinting scale is held in 16.16**, not in 1/4096ths, and a negative value is rounded to nearest instead of down. Hinted text in fonts with 1000
+  units per em may shift by up to a pixel row.
+- **A glyph hinted far from its plain height is drawn unhinted.** Where the top or the bottom of the hinted outline is more than 5 px from that of the
+  plain one, `LoadHintedOutline` returns null and `RenderGlyphHinted` and the snapped rendering draw the plain outline, so a font whose program the
+  interpreter gets wrong looks unhinted instead of torn. It does not catch every torn glyph: a small one can stay inside the limit.
+  Above 200 px per em some fonts (Noto Sans and Patrick Hand among them) have many glyphs drawn unhinted by this.
+
 ## 3.7
 
 **A font file on disk is mapped into memory and opened once in a process.** Additive; no bitmap changes.

@@ -44,6 +44,12 @@ internal static class Fixtures
     /// fixture; see <c>HintingCorrectnessTests</c>.</summary>
     public const string NotoSans = "NotoSans-Regular.ttf";
 
+    /// <summary>PatrickHand-Regular.ttf (SIL OFL 1.1, no reserved font name), hinted by ttfautohint 0.94, from
+    /// <c>google/fonts</c> (<c>ofl/patrickhand</c>). Cut with fontTools <c>subset</c> to printable ASCII, U+00C5,
+    /// U+011C, U+1EA2 and U+015F, keeping hinting (<c>fpgm</c>, <c>prep</c>, <c>cvt </c>, glyph programs) and every
+    /// name record, with no layout features. Its letters came apart under hinting (issue #62).</summary>
+    public const string PatrickHand_Subset = "PatrickHand_subset.ttf";
+
     /// <summary>AutoCAD SHX <c>unifont</c> fixture — 7 glyphs (<c>I L A O Z T -</c>), authored from
     /// scratch by <c>tools/make_shx_fixtures.py</c>. Autodesk's stock faces are their IP and cannot
     /// be bundled, so these are our own bytes in their format; synthetic is also the stronger
@@ -77,5 +83,6 @@ internal static class Fixtures
         DejaVuSans, Noto_COLRv1, NotoColorEmoji, BabelStoneXiangqiColour,
         SourceSans3, RobotoFlex,
         NotoSansJP, NotoSansKR, NotoSansSC, NotoSansTC,
+        PatrickHand_Subset,
     ];
 }

@@ -17,10 +17,28 @@ namespace SharpAstro.Fonts.Hinting;
 internal static class HintingPipeline
 {
     /// <summary>
+    /// How far, in pixels, the top or the bottom of a hinted outline may be from that of the scaled plain one. A glyph
+    /// further off is taken for torn by a fault of the interpreter or of the font, and is drawn unhinted (issue #62).
+    ///
+    /// <para>Measured with a correct interpreter over every glyph of the bundled hinted faces and of the whole Patrick
+    /// Hand font at each whole size from 8 to 200 px: the largest move is 3.84 px (Patrick Hand's glyph 488 at 54 px),
+    /// then 3.70 px (NotoSans-Regular) and 3.30 px (DejaVu Sans). The limit is above that, with room. It is in pixels,
+    /// not in ems: from 8 to 200 px these fonts' grid fitting moves by less than the limit at every size. At a small
+    /// size a torn glyph that stays within the limit is not caught.</para>
+    ///
+    /// <para>Above 200 px the fallback also drops glyphs that this interpreter moves too far (seen from 277 px in
+    /// NotoSans-Regular and 328 px in Patrick Hand), so hinted and plain letters can stand side by side there.</para>
+    /// </summary>
+    internal const int MaxVerticalMovePx = 5;
+
+    /// <summary>
     /// Load <paramref name="glyphId"/>, scale to <paramref name="ppem"/>, and
     /// run the glyph's hint program (if any). Returns null when the font has
     /// no hinting tables; returns an unhinted-but-scaled outline when the
     /// font has hinting tables but the glyph itself carries no instructions.
+    /// Also returns null, and remembers it, when the glyph program does not
+    /// terminate or leaves the outline further than <see cref="MaxVerticalMovePx"/>
+    /// above or below the plain one.
     /// </summary>
     public static HintedOutline? Run(OpenTypeFont font, uint glyphId, float ppem)
     {
@@ -28,9 +46,9 @@ internal static class HintingPipeline
         if (!font.HasHinting) return null;
         if (ppem <= 0f) return HintedOutline.Empty;
 
-        // Already known not to terminate at this size — skip straight to the unhinted path
-        // instead of burning the budget again.
-        if (font.HintingBudgetFailures.ContainsKey((glyphId, ppem))) return null;
+        // Already known to fail at this size — skip straight to the unhinted path
+        // instead of running the program again.
+        if (font.HintingFallbacks.ContainsKey((glyphId, ppem))) return null;
 
         var outline = font.LoadGlyphOutline(glyphId);
         if (outline.IsEmpty) return HintedOutline.Empty;
@@ -93,12 +111,20 @@ internal static class HintingPipeline
                 // Non-terminating hint program. Give up on hinting this glyph rather than
                 // wedging the caller; null makes RenderGlyphHinted fall back to RenderGlyph.
                 // Remember the verdict so the next render of this glyph is free.
-                font.HintingBudgetFailures[(glyphId, ppem)] = true;
+                font.HintingFallbacks[(glyphId, ppem)] = true;
                 return null;
             }
             finally
             {
                 interp.SetGlyphContours(null);
+            }
+
+            // A torn letter is worse than an unhinted one. Only y: a glyph program moves no point
+            // along x, except where ISECT places it.
+            if (LeavesPlainHeight(zone.CurY.AsSpan(0, n), zone.OrgY.AsSpan(0, n)))
+            {
+                font.HintingFallbacks[(glyphId, ppem)] = true;
+                return null;
             }
         }
 
@@ -112,6 +138,24 @@ internal static class HintingPipeline
             hf[i] = (byte)(zone.Flags[i] & Zone.FlagOnCurve);
 
         return new HintedOutline(hx, hy, hf, ends);
+    }
+
+    /// <summary>Whether the highest or the lowest of the <paramref name="hinted"/> points is further than
+    /// <see cref="MaxVerticalMovePx"/> from that of the <paramref name="plain"/> ones. Both are F26.6, phantom
+    /// points left out.</summary>
+    private static bool LeavesPlainHeight(ReadOnlySpan<int> hinted, ReadOnlySpan<int> plain)
+    {
+        var (hintedBottom, hintedTop) = (int.MaxValue, int.MinValue);
+        var (plainBottom, plainTop) = (int.MaxValue, int.MinValue);
+        for (var i = 0; i < hinted.Length; i++)
+        {
+            (hintedBottom, hintedTop) = (Math.Min(hintedBottom, hinted[i]), Math.Max(hintedTop, hinted[i]));
+            (plainBottom, plainTop) = (Math.Min(plainBottom, plain[i]), Math.Max(plainTop, plain[i]));
+        }
+
+        // In long: a faulty program can leave any value in a point.
+        const long limit = MaxVerticalMovePx * 64;
+        return Math.Abs((long)hintedTop - plainTop) > limit || Math.Abs((long)hintedBottom - plainBottom) > limit;
     }
 
     /// <summary>Return a cached post-fpgm+prep snapshot for <paramref name="ppem"/>,
