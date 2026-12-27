@@ -18,10 +18,12 @@ public sealed class MtsdfMeasureTests : IDisposable
 
     public static TheoryData<string> Faces => [.. Fixtures.All, Fixtures.NotoSans];
 
-    /// <summary>Forty glyphs spread over each face, and for each the first one from there on that has an outline and
-    /// was not taken yet: TrueType and CFF, whose outlines are turned round first, faces with holes in their glyph
-    /// table (some subsets keep an outline for one glyph in seventy) and one with no outlines at all. The size is
-    /// small and no whole number: a field's time grows with its area, and what is compared here does not.</summary>
+    /// <summary>First forty glyphs spread evenly over each face, empty ones included. Then, only if fewer than twenty
+    /// of those had a size and the face has outlines, the ids that have an outline are listed once and every
+    /// (count / 40)th of them is compared. The faces are TrueType and CFF, whose outlines are turned round first,
+    /// faces with holes in their glyph table (some subsets keep an outline for one glyph in seventy) and one with no
+    /// outlines at all. The size is small and no whole number: a field's time grows with its area, and what is compared
+    /// here does not.</summary>
     [Theory]
     [MemberData(nameof(Faces))]
     public void AMeasureIsWhatTheBitmapSays(string fixture)
@@ -32,17 +34,16 @@ public sealed class MtsdfMeasureTests : IDisposable
         var glyphs = (uint)font.NumGlyphs;
         var step = Math.Max(1u, glyphs / 40);
         var sized = 0;
-        // Glyph 0 is answered without reading its outline, so the search for one starts after it.
-        var next = 1u;
 
-        for (var sample = 0u; sample < glyphs; sample += step)
+        for (var sample = 0u; sample < glyphs; sample += step) Compare(sample);
+
+        if (sized < 20 && font.HasOutlines)
         {
-            Compare(sample);
-
-            var gid = Math.Max(sample, next);
-            while (gid < glyphs && !HasOutline(font, gid)) gid++;
-            if (gid < glyphs) Compare(gid);
-            next = gid + 1;
+            // Glyph 0 is answered without reading its outline, so it does not count as one that has an outline.
+            var outlined = Enumerable.Range(1, font.NumGlyphs - 1).Select(i => (uint)i)
+                .Where(gid => HasOutline(font, gid)).ToArray();
+            var outlinedStep = Math.Max(1, outlined.Length / 40);
+            for (var i = 0; i < outlined.Length; i += outlinedStep) Compare(outlined[i]);
         }
 
         if (font.HasOutlines) sized.ShouldBeGreaterThan(0, "no size or place was compared");
