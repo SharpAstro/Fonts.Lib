@@ -1201,6 +1201,21 @@ public sealed class ManagedFontRasterizer : IDisposable
     }
 
     /// <summary>
+    /// What <see cref="RasterizeGlyphMtsdfByGid"/> says of the glyph apart from its pixels, the same to the bit, without
+    /// computing them: the size and the bearings follow from the outline, the advance is the font's. The field is what
+    /// costs time (some milliseconds for a Chinese character), so a caller that lays text out on a thread that must not
+    /// wait measures with this and has the glyph rasterized on another one.
+    /// </summary>
+    public MtsdfGlyphMetrics MeasureGlyphMtsdfByGid(string fontPath, float fontSize, uint gid, float spread = 4f)
+    {
+        if (gid == 0) return default;
+        var font = GetOrLoad(fontPath);
+        var extent = font.MeasureMtsdf(gid, fontSize, spread);
+        return new MtsdfGlyphMetrics(extent.Width, extent.Height, extent.Left, extent.Top,
+            AdvancePx(font, gid, fontSize), spread);
+    }
+
+    /// <summary>
     /// Resolve a (Unicode codepoint, PDF char-code, cmap hint) request to a stable glyph
     /// identity for atlas caching; the exact identity step that <see cref="RasterizeGlyph"/>,
     /// <see cref="RasterizeGlyphWithCharCode"/>, and the MTSDF variants perform internally,
@@ -1287,6 +1302,18 @@ public sealed class ManagedFontRasterizer : IDisposable
     {
         if (glyphName is null || !_type1Fonts.TryGetValue(fontPath, out var t1)) return default;
         return RenderType1Mtsdf(t1, glyphName, fontSize, spread);
+    }
+
+    /// <summary>
+    /// The Type1 counterpart of <see cref="MeasureGlyphMtsdfByGid"/>: what <see cref="RasterizeGlyphMtsdfByType1Name"/>
+    /// says of the glyph apart from its pixels, without computing them. The advance is 0, as it is there.
+    /// </summary>
+    public MtsdfGlyphMetrics MeasureGlyphMtsdfByType1Name(string fontPath, float fontSize, string? glyphName, float spread = 4f)
+    {
+        if (glyphName is null || !_type1Fonts.TryGetValue(fontPath, out var t1) || !t1.HasGlyph(glyphName)) return default;
+        var extent = Rast.MsdfRasterizer.MeasureAuto(sink => t1.DrawGlyph(glyphName, sink), fontSize, t1.UnitsPerEm, spread);
+        return extent.IsEmpty ? default
+            : new MtsdfGlyphMetrics(extent.Width, extent.Height, extent.Left, extent.Top, AdvanceX: 0f, spread);
     }
 
     /// <summary>

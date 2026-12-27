@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using SharpAstro.Fonts.Outlines;
 using SharpAstro.Fonts.Rasterizer.Msdf;
 
@@ -39,43 +40,15 @@ public static class MsdfRasterizer
         int unitsPerEm,
         float spread = 4f)
     {
-        if (drawTo is null || pixelsPerEm <= 0f || unitsPerEm <= 0 || spread <= 0f)
+        if (!TryPlace(drawTo, pixelsPerEm, unitsPerEm, spread, out var shape, out var extent))
             return MtsdfBitmap.Empty;
 
-        var scale = pixelsPerEm / unitsPerEm;
-
-        // Build the outline as edge segments in pixel-scaled, y-up space. The scale is a uniform positive factor,
-        // so it preserves winding sign — the msdfgen combiner and polarity vote expect the TrueType y-up frame.
-        var builder = new ShapeBuilder(scale);
-        drawTo(builder);
-        var shape = builder.Finish();
-        if (shape.IsEmpty)
-            return MtsdfBitmap.Empty;
-
-        // Before colouring and before any distance: the combiner reads contour windings as TrueType's.
-        shape.OrientLikeTrueType();
         EdgeColoring.ColorSimple(shape);
-
-        var bounds = shape.ComputeBounds();
-        if (!bounds.IsValid)
-            return MtsdfBitmap.Empty;
-
-        // Same grid derivation as SdfRasterizer, expressed in the flipped (top-down) pixel frame the bitmap uses:
-        //   flippedY = -y, so the glyph top (max y) becomes the min flipped-Y row.
-        var pxMin = (int)MathF.Floor((float)bounds.Left);
-        var pyMin = (int)MathF.Floor((float)-bounds.Top);
-        var pxMax = (int)MathF.Ceiling((float)bounds.Right);
-        var pyMax = (int)MathF.Ceiling((float)-bounds.Bottom);
-
-        var pad = (int)MathF.Ceiling(spread);
-        var width = pxMax - pxMin + 2 * pad;
-        var height = pyMax - pyMin + 2 * pad;
-        if (width <= 0 || height <= 0)
-            return MtsdfBitmap.Empty;
 
         // Texel (px, py) centre → pixel-scaled y-up point. Distances therefore come out in pixels; a range of
         // 2*spread makes the +0.5-biased field span exactly [0, 1] over ±spread pixels (matching SdfRasterizer).
-        var projection = new CellProjection(BoxLeft: pxMin - pad, BoxTop: -(pyMin - pad), UnitsPerTexel: 1.0);
+        var projection = new CellProjection(BoxLeft: extent.Left, BoxTop: extent.Top, UnitsPerTexel: 1.0);
+        var (width, height) = (extent.Width, extent.Height);
 
         var pixels = new float[width * height * 4];
         MsdfGenerator.Generate(shape, width, height, rangeUnits: 2.0 * spread, projection, pixels);
@@ -89,7 +62,76 @@ public static class MsdfRasterizer
             rgba[i] = (byte)(v * 255f + 0.5f);
         }
 
-        return new MtsdfBitmap(rgba, width, height, pxMin - pad, -(pyMin - pad), spread);
+        return new MtsdfBitmap(rgba, width, height, extent.Left, extent.Top, spread);
+    }
+
+    /// <summary>
+    /// The size and place of the bitmap <see cref="RasterizeAuto"/> returns for the same arguments, without computing
+    /// one of its pixels: empty where that one is. It costs what reading the outline costs, microseconds where the
+    /// field takes milliseconds, so a caller that lays text out need not wait for the pixels.
+    /// </summary>
+    /// <param name="drawTo">Callback that draws the glyph outline to a sink.</param>
+    /// <param name="pixelsPerEm">Scale: pixels per em.</param>
+    /// <param name="unitsPerEm">Font design units per em.</param>
+    /// <param name="spread">Half-range in pixels, the padding round the outline.</param>
+    public static MtsdfExtent MeasureAuto(
+        Action<IGlyphSink> drawTo,
+        float pixelsPerEm,
+        int unitsPerEm,
+        float spread = 4f)
+        => TryPlace(drawTo, pixelsPerEm, unitsPerEm, spread, out _, out var extent) ? extent : default;
+
+    /// <summary>
+    /// The outline as edge segments, wound the way the generator expects, and the bitmap its field takes. The one
+    /// place that works out how big a glyph's bitmap is and where it goes, so a measure cannot differ from the
+    /// bitmap. False when there is nothing to draw.
+    /// </summary>
+    private static bool TryPlace(
+        Action<IGlyphSink> drawTo,
+        float pixelsPerEm,
+        int unitsPerEm,
+        float spread,
+        [NotNullWhen(true)] out Shape? shape,
+        out MtsdfExtent extent)
+    {
+        shape = null;
+        extent = default;
+        if (drawTo is null || pixelsPerEm <= 0f || unitsPerEm <= 0 || spread <= 0f)
+            return false;
+
+        var scale = pixelsPerEm / unitsPerEm;
+
+        // Build the outline as edge segments in pixel-scaled, y-up space. The scale is a uniform positive factor,
+        // so it preserves winding sign — the msdfgen combiner and polarity vote expect the TrueType y-up frame.
+        var builder = new ShapeBuilder(scale);
+        drawTo(builder);
+        var outline = builder.Finish();
+        if (outline.IsEmpty)
+            return false;
+
+        // Before colouring and before any distance: the combiner reads contour windings as TrueType's.
+        outline.OrientLikeTrueType();
+
+        var bounds = outline.ComputeBounds();
+        if (!bounds.IsValid)
+            return false;
+
+        // Same grid derivation as SdfRasterizer, expressed in the flipped (top-down) pixel frame the bitmap uses:
+        //   flippedY = -y, so the glyph top (max y) becomes the min flipped-Y row.
+        var pxMin = (int)MathF.Floor((float)bounds.Left);
+        var pyMin = (int)MathF.Floor((float)-bounds.Top);
+        var pxMax = (int)MathF.Ceiling((float)bounds.Right);
+        var pyMax = (int)MathF.Ceiling((float)-bounds.Bottom);
+
+        var pad = (int)MathF.Ceiling(spread);
+        var width = pxMax - pxMin + 2 * pad;
+        var height = pyMax - pyMin + 2 * pad;
+        if (width <= 0 || height <= 0)
+            return false;
+
+        shape = outline;
+        extent = new MtsdfExtent(width, height, pxMin - pad, -(pyMin - pad));
+        return true;
     }
 
     /// <summary>

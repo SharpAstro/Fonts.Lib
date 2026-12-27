@@ -185,8 +185,9 @@ name) and `RegisterType1Encoding` the differences of a Type 1 font.
 order) and returns a `GlyphIdentity`, which stays the same for the same glyph, so it can key a cache. To rasterize, use
 the glyph id (`RasterizeGlyphByGid`), a Type 1 glyph name (`RasterizeGlyphByType1Name`) or a char code
 (`RasterizeGlyphWithCharCode`). A smooth result is an `RgbaGlyphBitmap` of coverage; `RasterizeGlyphSdf` and
-`RasterizeGlyphMtsdf` give an `SdfGlyphBitmap` or `MtsdfGlyphBitmap` for GPU text. Its caches are bounded, and
-`Footprint` says what they hold.
+`RasterizeGlyphMtsdf` give an `SdfGlyphBitmap` or `MtsdfGlyphBitmap` for GPU text. The field takes milliseconds, and
+laying text out needs only its size and the advance: `MeasureGlyphMtsdfByGid` gives those in microseconds, the same to
+the bit. The rasterizer's caches are bounded, and `Footprint` says what they hold.
 
 ### PostScript Type 1
 
