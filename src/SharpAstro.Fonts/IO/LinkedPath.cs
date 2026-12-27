@@ -40,7 +40,8 @@ internal static class LinkedPath
         return path;
     }
 
-    private static string? LinkTargetOf(string path)
+    /// <summary>The full path a link leads to in one step; <see langword="null"/> for what is no link.</summary>
+    internal static string? LinkTargetOf(string path)
     {
         // Throws for what is not there or may not be asked about, where FileSystemInfo.LinkTarget answers "no link".
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) return null;

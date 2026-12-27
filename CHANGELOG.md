@@ -12,8 +12,9 @@ this file disagrees with. Bump it there and add the entry here, in the same comm
 
 - **`OpenTypeFont.LoadShared(path, faceIndex)`** and **`LoadSharedById(faceId)`** return the one face of a file and face
   index in the process, to every caller on any thread. The file is mapped rather than read (a UNC path and a network or
-  removable drive are still read, judged by where links lead), and the faces of a collection share the mapping. A drive
-  .NET reports as fixed counts as fixed, a USB hard disk on Windows among them.
+  removable drive are still read, judged by where links lead, and so is a file whose links cannot be followed), and the
+  faces of a collection share the mapping. A drive .NET reports as fixed counts as fixed, a USB hard disk on Windows
+  among them.
 - **`ManagedFontRasterizer` draws a font given by path from that face**, so two rasterizers and a direct caller hold one
   object, and `Dispose` only lets go of it. Fonts registered from memory are unchanged.
 - **Why:** a lookup through one object and a drawing through another read the file twice. With NotoSansSC-Regular.otf

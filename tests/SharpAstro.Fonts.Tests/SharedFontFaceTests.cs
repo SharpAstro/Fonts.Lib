@@ -204,6 +204,38 @@ public sealed class SharedFontFaceTests : IDisposable
         ReadsAsOnTheNetwork(Path.Combine(folder, Path.GetFileName(target)), LinkedPath.Resolve(target));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFileWhoseLinksCannotBeFollowed_IsReadOnce_AndOneFace(bool refused)
+    {
+        var path = Copy(Fixtures.DejaVuSans);
+        // Its folder leads nowhere, as a volume mounted into a folder seems to, or may not be asked about.
+        string? LinkTargetOf(string p) => p != _directory ? null
+            : refused ? throw new UnauthorizedAccessException()
+            : Path.Combine(_directory, "not there");
+
+        var face = SharedFontFaces.Get(path, 0, _ => DriveType.Fixed, LinkTargetOf);
+
+        BytesBehind(face).SequenceEqual(File.ReadAllBytes(path)).ShouldBeTrue();
+        SharedFontFaces.Get(path, 0, _ => DriveType.Fixed, LinkTargetOf).ShouldBeSameAs(face);
+    }
+
+    [Fact]
+    public void ALinkThatCannotBeFollowed_IsANewFace_OnceItsTargetIsReplaced()
+    {
+        var target = Copy(Fixtures.DejaVuSans);
+        var link = Path.Combine(_directory, "unfollowed.ttf");
+        Link(() => File.CreateSymbolicLink(link, target));
+        string? LinkTargetOf(string p) => p == link ? Path.Combine(_directory, "not there") : null;
+        var old = SharedFontFaces.Get(link, 0, _ => DriveType.Fixed, LinkTargetOf);
+
+        File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(target).AddHours(1));
+
+        SharedFontFaces.Get(link, 0, _ => DriveType.Fixed, LinkTargetOf).ShouldNotBeSameAs(old);
+        GC.KeepAlive(old);
+    }
+
     // Only the target is on the network, so asking about the link would map it.
     private static void ReadsAsOnTheNetwork(string link, string target)
     {

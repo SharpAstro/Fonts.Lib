@@ -8,7 +8,8 @@ namespace SharpAstro.Fonts;
 /// The faces <see cref="OpenTypeFont.LoadShared"/> has handed out in this process.
 ///
 /// <para>A file is one entry, keyed by its full path with the links followed (<see cref="LinkedPath"/>; ignoring case on
-/// Windows only), length and last write time, so a file that was replaced is another file. An entry holds its mapping strongly for the life of the process (see
+/// Windows only), length and last write time, so a file that was replaced is another file. Where the links cannot be followed
+/// the key is the full path as given, and the file is read. An entry holds its mapping strongly for the life of the process (see
 /// <see cref="MappedFontFile"/>: it is never unmapped, so there is nothing to gain by forgetting it) and each parsed
 /// face weakly, per face index, so managed memory goes with the last holder. The bytes of a file that was read instead
 /// of mapped are held weakly too; the faces keep them alive. A failed load is not remembered.</para>
@@ -24,28 +25,59 @@ internal static class SharedFontFaces
     /// <param name="path">The font file, or a link to it.</param>
     /// <param name="faceIndex">The face of a collection.</param>
     /// <param name="driveTypeOf">What kind of drive a path is on.</param>
-    internal static OpenTypeFont Get(string path, int faceIndex, Func<string, DriveType> driveTypeOf)
+    /// <param name="linkTargetOf">Where a link leads in one step; <see langword="null"/> asks the file system.</param>
+    internal static OpenTypeFont Get(string path, int faceIndex, Func<string, DriveType> driveTypeOf,
+        Func<string, string?>? linkTargetOf = null)
     {
         var fullPath = Path.GetFullPath(path);
-        string target;
+        Key key;
         try
         {
-            // The key, the drive rule and the file opened are all the target's: a link's length and time do not change
-            // when its target is replaced, and its drive may not be the target's.
-            target = LinkedPath.Resolve(fullPath);
+            if (TargetOf(fullPath, linkTargetOf ?? LinkedPath.LinkTargetOf) is { } target)
+            {
+                key = new Key(target.FullName, target.Length, target.LastWriteTimeUtc.Ticks);
+            }
+            else
+            {
+                // Still one face, but read, never mapped: the drive it is on is not known.
+                key = KeyByOpening(fullPath);
+                driveTypeOf = static _ => DriveType.Unknown;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Not there, or where it leads cannot be told: read it, which throws what there is to throw.
+            // Not there, a folder, or not to be opened: throw what LoadFromFile throws.
             return OpenTypeFont.LoadFromFile(path, faceIndex);
         }
 
-        var file = new FileInfo(target);
-        // A folder: throw what LoadFromFile throws.
-        if (!file.Exists) return OpenTypeFont.LoadFromFile(path, faceIndex);
+        return Files.GetOrAdd(key, static _ => new Entry()).Face(key.Path, faceIndex, driveTypeOf);
+    }
 
-        var key = new Key(target, file.Length, file.LastWriteTimeUtc.Ticks);
-        return Files.GetOrAdd(key, static _ => new Entry()).Face(target, faceIndex, driveTypeOf);
+    /// <summary>
+    /// The file a path leads to. The key, the drive rule and the file opened are all the target's: a link's length and
+    /// time do not change when its target is replaced, and its drive may not be the target's.
+    /// <see langword="null"/> where that cannot be told, though the system may open the path all the same: a volume
+    /// mounted into a folder on Windows, whose target .NET gives as a path that is not there, or a folder on the way
+    /// that may not be asked about.
+    /// </summary>
+    private static FileInfo? TargetOf(string fullPath, Func<string, string?> linkTargetOf)
+    {
+        try
+        {
+            var target = new FileInfo(LinkedPath.Resolve(fullPath, linkTargetOf));
+            return target.Exists ? target : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Asks the opened file for its length and time: asked by path, a link answers with its own.
+    private static Key KeyByOpening(string fullPath)
+    {
+        using var file = File.OpenHandle(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new Key(fullPath, RandomAccess.GetLength(file), File.GetLastWriteTimeUtc(file).Ticks);
     }
 
     private readonly record struct Key(string Path, long Length, long LastWriteTicks);
