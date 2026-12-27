@@ -46,11 +46,17 @@ namespace SharpAstro.Fonts;
 /// hinting interpreters clone mutable state from the snapshot, so concurrent
 /// glyph renders never share writable buffers.</para>
 ///
-/// <para><b>Memory:</b> the original font byte array is retained as
+/// <para><b>Memory:</b> the font's bytes are retained as
 /// <see cref="ReadOnlyMemory{Byte}"/>; outline tables (glyf/loca) are parsed
 /// on demand per <see cref="LoadGlyphOutline"/> call and not cached. Callers
 /// that need repeated access should cache the returned <see cref="Outline"/>
-/// themselves.</para>
+/// themselves. A face from <see cref="LoadFromFile(string)"/> holds its own copy
+/// of the file, which is closed again, so that is the way to load a file the app
+/// wants to rewrite. A face from <see cref="LoadShared"/> is one per file and
+/// face index in the process and lives while somebody holds it; its file is mapped
+/// into memory for the life of the process, which on Windows refuses a rewrite in
+/// place (renaming and deleting are allowed) and on Linux and macOS makes a file
+/// cut short end the process. Replace such a font by a new file.</para>
 /// </summary>
 public sealed class OpenTypeFont
 {
@@ -968,4 +974,42 @@ public sealed class OpenTypeFont
     /// </summary>
     public static OpenTypeFont[] LoadAllFromFile(string path)
         => LoadAll(File.ReadAllBytes(path));
+
+    /// <summary>
+    /// The one face <paramref name="faceIndex"/> of the font file at <paramref name="path"/> in this process: every
+    /// caller, on any thread, gets the same object for as long as anyone holds it. The file is mapped into memory once
+    /// rather than read, so only the pages that are used cost memory, and the faces of a collection share the mapping.
+    ///
+    /// <para><b>Which file:</b> the full path (ignoring case on Windows), the length and the last write time. A file
+    /// that was replaced gives a new face, and faces already handed out keep drawing the old one.</para>
+    ///
+    /// <para><b>How long:</b> the face, its parsed tables and the bytes of a file that was read live as long as
+    /// somebody holds the face. A mapping lives as long as the process, also when the face was dropped and also when
+    /// the file failed to load; the failure itself is not remembered, so the next call tries again.</para>
+    ///
+    /// <para><b>What a mapped file allows:</b> on Windows (measured on NTFS) overwriting it in place is refused with an
+    /// <see cref="IOException"/> (800704C8), while renaming it away and deleting it are allowed. On Linux and macOS
+    /// a rewrite in place is not refused, and reading past the end of a file that was cut short ends the process.
+    /// So replace a font by a new file, never by rewriting it, and use <see cref="LoadFromFile(string, int)"/>, which
+    /// reads the file and closes it, for a file the app wants to rewrite.</para>
+    ///
+    /// <para>A file is read, not mapped, where mapping is not supported or fails, when it is empty, and on a UNC path
+    /// or a network or removable drive.</para>
+    /// </summary>
+    /// <remarks>Throws the exception types <see cref="LoadFromFile(string, int)"/> throws.</remarks>
+    public static OpenTypeFont LoadShared(string path, int faceIndex = 0)
+        => SharedFontFaces.Get(path, faceIndex);
+
+    /// <summary>
+    /// <see cref="LoadShared"/> for a face id (see <see cref="Rendering.FontFaceId"/>): an id with a <c>#index</c>
+    /// suffix that is not itself a file names that face of a collection, anything else is a path and names its first
+    /// face. Everything <see cref="LoadShared"/> says about lifetime and mapped files holds here.
+    /// </summary>
+    public static OpenTypeFont LoadSharedById(string faceId)
+    {
+        ArgumentNullException.ThrowIfNull(faceId);
+        return Rendering.FontFaceId.TryParse(faceId, out var path, out var faceIndex) && !File.Exists(faceId)
+            ? LoadShared(path, faceIndex)
+            : LoadShared(faceId);
+    }
 }
