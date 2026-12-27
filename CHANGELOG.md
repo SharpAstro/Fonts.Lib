@@ -6,6 +6,24 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.7
+
+**A font file on disk is mapped into memory and opened once in a process.** Additive; no bitmap changes.
+
+- **`OpenTypeFont.LoadShared(path, faceIndex)`** and **`LoadSharedById(faceId)`** return the one face of a file and face
+  index in the process, to every caller on any thread. The file is mapped rather than read (a UNC path and a network or
+  removable drive are still read), and the faces of a collection share the mapping.
+- **`ManagedFontRasterizer` draws a font given by path from that face**, so two rasterizers and a direct caller hold one
+  object, and `Dispose` only lets go of it. Fonts registered from memory are unchanged.
+- **Why:** a lookup through one object and a drawing through another read the file twice. With NotoSansSC-Regular.otf
+  (8.3 MB) both together now allocate less than a quarter of the file. The new names are for DIR.Lib's
+  `FontFallbackResolver.LoadFace` and `SceneFonts.Load`, which load such faces today.
+- **What a mapped file means:** it stays mapped as long as the process runs, so on Windows a file the rasterizer has
+  drawn from cannot be overwritten in place (it can be deleted or renamed away and written anew), and on Linux and macOS
+  one cut short ends the process. The rasterizer may hold a font file this way because it draws from installed fonts,
+  which are replaced by new files. `LoadFromFile` and `LoadAllFromFile` still read the file and close it, so they are
+  the way to load a file an app rewrites, as is `RegisterFontFromMemory` for the rasterizer.
+
 ## 3.6
 
 **A glyph's size, place and advance without its pixels.** Additive; no bitmap changes.

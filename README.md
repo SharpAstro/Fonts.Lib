@@ -189,6 +189,13 @@ the glyph id (`RasterizeGlyphByGid`), a Type 1 glyph name (`RasterizeGlyphByType
 laying text out needs only its size and the advance: `MeasureGlyphMtsdfByGid` gives those in microseconds, the same to
 the bit. The rasterizer's caches are bounded, and `Footprint` says what they hold.
 
+A font given by path is drawn from the one face of its file in the process, and `OpenTypeFont.LoadShared(path,
+faceIndex)` (or `LoadSharedById(faceId)`) hands that same object to any other caller, so a lookup and a drawing through
+two objects cost a few MB and not two copies of the file. The file is mapped into memory, not read, for as long as the
+process runs. On Windows a mapped file cannot be overwritten in place, but it can be deleted or renamed away and written
+anew. On Linux and macOS a mapped file that is cut short ends the process. For a file your app must rewrite in place,
+use `OpenTypeFont.LoadFromFile`, which reads it and closes it, or `RegisterFontFromMemory` with the rasterizer.
+
 ### PostScript Type 1
 
 | Feature | Notes |
