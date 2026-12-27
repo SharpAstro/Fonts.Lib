@@ -6,6 +6,19 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.6
+
+**A glyph's size, place and advance without its pixels.** Additive; no bitmap changes.
+
+- **`ManagedFontRasterizer.MeasureGlyphMtsdfByGid`**, and `MeasureGlyphMtsdfByType1Name` for a Type 1 glyph, return an `MtsdfGlyphMetrics`: width,
+  height, bearings, advance and spread as the `MtsdfGlyphBitmap` of `RasterizeGlyphMtsdfByGid` has them, to the bit. Under them are
+  `OpenTypeFont.MeasureMtsdf` and `MsdfRasterizer.MeasureAuto`, which return an `MtsdfExtent`.
+- **Why:** laying text out takes the width of every glyph, and the only way to have it was to compute the field: 8 ms for a Chinese character at
+  64 pixels per em, so an answer with 40 new ones held pilot's window for a third of a second (SharpAstro/SdlVulkan.Renderer#256). A measure
+  reads the outline and takes 5 to 10 microseconds.
+- One function works out where the bitmap goes, and the rasterizer and the measure both call it. Compared once over whole faces at 64 pixels per em:
+  the 224,342 glyphs of the test fonts, Microsoft YaHei and Malgun Gothic measure as 3.5 drew them.
+
 ## 3.5
 
 **A tinted colour glyph keeps its outline.** `GlyphTint` began its stretch at a glyph's darkest solid pixels, whatever they were, and drew them in the

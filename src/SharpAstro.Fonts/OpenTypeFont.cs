@@ -648,6 +648,15 @@ public sealed class OpenTypeFont
             pixelsPerEm, UnitsPerEm, spread);
 
     /// <summary>
+    /// The size and place of the bitmap <see cref="RenderMtsdf"/> returns for the same arguments, without computing
+    /// its pixels (see <see cref="MsdfRasterizer.MeasureAuto"/>). Empty where that bitmap is.
+    /// </summary>
+    public MtsdfExtent MeasureMtsdf(uint glyphId, float pixelsPerEm, float spread = 4f)
+        => !HasOutlines ? default : MsdfRasterizer.MeasureAuto(
+            sink => DrawGlyph(glyphId, sink),
+            pixelsPerEm, UnitsPerEm, spread);
+
+    /// <summary>
     /// Render a color glyph to an RGBA bitmap. Tries COLR v0/v1 first
     /// (vector + paint tree), then the glyph's SVG description ('SVG '),
     /// then falls back to CBDT (PNG bitmap strikes).
