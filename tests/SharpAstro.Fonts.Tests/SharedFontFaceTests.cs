@@ -170,6 +170,70 @@ public sealed class SharedFontFaceTests : IDisposable
         second.ShouldBeLessThan(4096);
     }
 
+    [Theory]
+    [InlineData(DriveType.Network)]
+    [InlineData(DriveType.Removable)]
+    public void AFileOnADriveThatIsNotMapped_IsReadAndItsFaceLoads(DriveType drive)
+    {
+        var path = Copy(Fixtures.DejaVuSans);
+        var file = File.ReadAllBytes(path);
+
+        MemoryMarshal.TryGetArray(MappedFontFile.Open(path, _ => drive), out var opened).ShouldBeTrue();
+        opened.AsSpan().SequenceEqual(file).ShouldBeTrue();
+
+        BytesBehind(SharedFontFaces.Get(path, 0, _ => drive)).SequenceEqual(file).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ALinkedFile_IsJudgedByTheDriveOfItsTarget()
+    {
+        var target = Copy(Fixtures.DejaVuSans);
+        var link = Path.Combine(_directory, "link.ttf");
+        Link(() => File.CreateSymbolicLink(link, target));
+
+        ReadsAsOnTheNetwork(link, LinkedPath.Resolve(target));
+    }
+
+    [Fact]
+    public void AFileInALinkedFolder_IsJudgedByTheDriveOfItsTarget()
+    {
+        var target = Copy(Fixtures.DejaVuSans);
+        var folder = Path.Combine(_directory, "linked");
+        Link(() => Directory.CreateSymbolicLink(folder, _directory));
+
+        ReadsAsOnTheNetwork(Path.Combine(folder, Path.GetFileName(target)), LinkedPath.Resolve(target));
+    }
+
+    // Only the target is on the network, so asking about the link would map it.
+    private static void ReadsAsOnTheNetwork(string link, string target)
+    {
+        var face = SharedFontFaces.Get(link, 0, p => p == target ? DriveType.Network : DriveType.Fixed);
+
+        BytesBehind(face).SequenceEqual(File.ReadAllBytes(target)).ShouldBeTrue();
+        OpenTypeFont.LoadShared(target).ShouldBeSameAs(face);
+    }
+
+    // The array a face was read into; a mapped face has none, and fails here.
+    private static byte[] BytesBehind(OpenTypeFont face)
+    {
+        face.TryGetTable(new Tag("head"), out var head).ShouldBeTrue();
+        MemoryMarshal.TryGetArray(head, out var segment).ShouldBeTrue("the file was mapped, not read");
+        return segment.Array!;
+    }
+
+    private static void Link(Func<FileSystemInfo> create)
+    {
+        try
+        {
+            create();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Windows wants developer mode or an administrator for a symbolic link.
+            Assert.Skip("Cannot create a symbolic link here: " + e.Message);
+        }
+    }
+
     private string Copy(string fixture)
     {
         var path = Path.Combine(_directory, Guid.NewGuid().ToString("N") + Path.GetExtension(fixture));

@@ -7,8 +7,8 @@ namespace SharpAstro.Fonts;
 /// <summary>
 /// The faces <see cref="OpenTypeFont.LoadShared"/> has handed out in this process.
 ///
-/// <para>A file is one entry, keyed by its full path (ignoring case on Windows only), length and last write time, so a
-/// file that was replaced is another file. An entry holds its mapping strongly for the life of the process (see
+/// <para>A file is one entry, keyed by its full path with the links followed (<see cref="LinkedPath"/>; ignoring case on
+/// Windows only), length and last write time, so a file that was replaced is another file. An entry holds its mapping strongly for the life of the process (see
 /// <see cref="MappedFontFile"/>: it is never unmapped, so there is nothing to gain by forgetting it) and each parsed
 /// face weakly, per face index, so managed memory goes with the last holder. The bytes of a file that was read instead
 /// of mapped are held weakly too; the faces keep them alive. A failed load is not remembered.</para>
@@ -18,17 +18,34 @@ internal static class SharedFontFaces
     private static readonly ConcurrentDictionary<Key, Entry> Files = new(new KeyComparer());
 
     public static OpenTypeFont Get(string path, int faceIndex)
+        => Get(path, faceIndex, MappedFontFile.DriveTypeOf);
+
+    /// <inheritdoc cref="Get(string, int)"/>
+    /// <param name="path">The font file, or a link to it.</param>
+    /// <param name="faceIndex">The face of a collection.</param>
+    /// <param name="driveTypeOf">What kind of drive a path is on.</param>
+    internal static OpenTypeFont Get(string path, int faceIndex, Func<string, DriveType> driveTypeOf)
     {
         var fullPath = Path.GetFullPath(path);
-        var file = new FileInfo(fullPath);
-        // A link's own length and time do not change when its target is replaced, so ask the target.
-        if (file.LinkTarget is not null && file.ResolveLinkTarget(returnFinalTarget: true) is FileInfo target)
-            file = target;
-        // Not there: throw what LoadFromFile throws.
+        string target;
+        try
+        {
+            // The key, the drive rule and the file opened are all the target's: a link's length and time do not change
+            // when its target is replaced, and its drive may not be the target's.
+            target = LinkedPath.Resolve(fullPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not there, or where it leads cannot be told: read it, which throws what there is to throw.
+            return OpenTypeFont.LoadFromFile(path, faceIndex);
+        }
+
+        var file = new FileInfo(target);
+        // A folder: throw what LoadFromFile throws.
         if (!file.Exists) return OpenTypeFont.LoadFromFile(path, faceIndex);
 
-        var key = new Key(fullPath, file.Length, file.LastWriteTimeUtc.Ticks);
-        return Files.GetOrAdd(key, static _ => new Entry()).Face(fullPath, faceIndex);
+        var key = new Key(target, file.Length, file.LastWriteTimeUtc.Ticks);
+        return Files.GetOrAdd(key, static _ => new Entry()).Face(target, faceIndex, driveTypeOf);
     }
 
     private readonly record struct Key(string Path, long Length, long LastWriteTicks);
@@ -51,25 +68,25 @@ internal static class SharedFontFaces
         private ReadOnlyMemory<byte> _mapped;
         private WeakReference<byte[]>? _read;
 
-        public OpenTypeFont Face(string fullPath, int faceIndex)
+        public OpenTypeFont Face(string fullPath, int faceIndex, Func<string, DriveType> driveTypeOf)
         {
             lock (_lock)
             {
                 if (_faces.TryGetValue(faceIndex, out var held) && held.TryGetTarget(out var face))
                     return face;
 
-                face = OpenTypeFont.Load(Data(fullPath), faceIndex);
+                face = OpenTypeFont.Load(Data(fullPath, driveTypeOf), faceIndex);
                 _faces[faceIndex] = new WeakReference<OpenTypeFont>(face);
                 return face;
             }
         }
 
-        private ReadOnlyMemory<byte> Data(string fullPath)
+        private ReadOnlyMemory<byte> Data(string fullPath, Func<string, DriveType> driveTypeOf)
         {
             if (!_mapped.IsEmpty) return _mapped;
             if (_read is not null && _read.TryGetTarget(out var bytes)) return bytes;
 
-            var data = MappedFontFile.Open(fullPath);
+            var data = MappedFontFile.Open(fullPath, driveTypeOf);
             // An array was read and is the faces' to keep alive; anything else is a mapping, which stays.
             if (MemoryMarshal.TryGetArray(data, out var array))
                 _read = new WeakReference<byte[]>(array.Array!);
