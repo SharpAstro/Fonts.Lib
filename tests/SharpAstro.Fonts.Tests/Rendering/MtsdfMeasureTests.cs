@@ -1,3 +1,4 @@
+using SharpAstro.Fonts.Outlines;
 using SharpAstro.Fonts.Rendering;
 
 namespace SharpAstro.Fonts.Tests.Rendering;
@@ -17,21 +18,41 @@ public sealed class MtsdfMeasureTests : IDisposable
 
     public static TheoryData<string> Faces => [.. Fixtures.All, Fixtures.NotoSans];
 
-    /// <summary>Forty glyphs spread over each face: TrueType and CFF, whose outlines are turned round first, faces
-    /// with holes in their glyph table and one with no outlines at all. The size is small and no whole number: a
-    /// field's time grows with its area, and what is compared here does not.</summary>
+    /// <summary>Forty glyphs spread over each face, and for each the first one from there on that has an outline and
+    /// was not taken yet: TrueType and CFF, whose outlines are turned round first, faces with holes in their glyph
+    /// table (some subsets keep an outline for one glyph in seventy) and one with no outlines at all. The size is
+    /// small and no whole number: a field's time grows with its area, and what is compared here does not.</summary>
     [Theory]
     [MemberData(nameof(Faces))]
     public void AMeasureIsWhatTheBitmapSays(string fixture)
     {
         const float size = 11.3f;
         var path = Fixtures.Path(fixture);
-        var glyphs = (uint)OpenTypeFont.LoadFromFile(path).NumGlyphs;
+        var font = OpenTypeFont.LoadFromFile(path);
+        var glyphs = (uint)font.NumGlyphs;
         var step = Math.Max(1u, glyphs / 40);
+        var sized = 0;
+        // Glyph 0 is answered without reading its outline, so the search for one starts after it.
+        var next = 1u;
 
-        for (var gid = 0u; gid < glyphs; gid += step)
-            _rasterizer.MeasureGlyphMtsdfByGid(path, size, gid)
-                .ShouldBe(SaidBy(_rasterizer.RasterizeGlyphMtsdfByGid(path, size, gid)), $"glyph {gid}");
+        for (var sample = 0u; sample < glyphs; sample += step)
+        {
+            Compare(sample);
+
+            var gid = Math.Max(sample, next);
+            while (gid < glyphs && !HasOutline(font, gid)) gid++;
+            if (gid < glyphs) Compare(gid);
+            next = gid + 1;
+        }
+
+        if (font.HasOutlines) sized.ShouldBeGreaterThan(0, "no size or place was compared");
+
+        void Compare(uint gid)
+        {
+            var measured = _rasterizer.MeasureGlyphMtsdfByGid(path, size, gid);
+            measured.ShouldBe(SaidBy(_rasterizer.RasterizeGlyphMtsdfByGid(path, size, gid)), $"glyph {gid}");
+            if (measured.Width > 0) sized++;
+        }
     }
 
     /// <summary>At the size and the spread text atlases use, glyphs of few strokes and of many, and a space.</summary>
@@ -68,16 +89,44 @@ public sealed class MtsdfMeasureTests : IDisposable
     }
 
     /// <summary>At this size the bitmap would take some terabytes, so an answer at all means that no pixel was
-    /// computed for it.</summary>
+    /// computed for it. Each of the three ways to measure is asked.</summary>
     [Fact]
     public void AMeasureComputesNoPixel()
     {
-        var font = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.DejaVuSans));
+        const float size = 1_000_000f;
+        var path = Fixtures.Path(Fixtures.DejaVuSans);
+        var font = OpenTypeFont.LoadFromFile(path);
+        var gid = font.GetGlyphId('g');
+        _rasterizer.RegisterFontFromMemory(Type1Id, File.ReadAllBytes(Fixtures.Path("cmr10.pfb"))).ShouldBeTrue();
 
-        var extent = font.MeasureMtsdf(font.GetGlyphId('g'), pixelsPerEm: 1_000_000f);
+        var extent = font.MeasureMtsdf(gid, size);
+        var byGid = _rasterizer.MeasureGlyphMtsdfByGid(path, size, gid);
+        var byName = _rasterizer.MeasureGlyphMtsdfByType1Name(Type1Id, size, "g");
 
         extent.Width.ShouldBeInRange(400_000, 700_000);
         extent.Height.ShouldBeInRange(700_000, 900_000);
+        (byGid.Width, byGid.Height).ShouldBe((extent.Width, extent.Height));
+        byName.Width.ShouldBeInRange(300_000, 700_000);
+        byName.Height.ShouldBeInRange(500_000, 900_000);
+    }
+
+    private static bool HasOutline(OpenTypeFont font, uint gid)
+    {
+        if (!font.HasOutlines) return false;
+        var sink = new ContourSeen();
+        font.DrawGlyph(gid, sink);
+        return sink.Seen;
+    }
+
+    private sealed class ContourSeen : IGlyphSink
+    {
+        public bool Seen { get; private set; }
+
+        public void MoveTo(float x, float y) => Seen = true;
+        public void LineTo(float x, float y) { }
+        public void QuadTo(float cx, float cy, float x, float y) { }
+        public void CubicTo(float c1x, float c1y, float c2x, float c2y, float x, float y) { }
+        public void Close() { }
     }
 
     private static MtsdfGlyphMetrics SaidBy(MtsdfGlyphBitmap bitmap) => new(
