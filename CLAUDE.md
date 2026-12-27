@@ -36,7 +36,8 @@ file and face index in the process. The rules, in `SharedFontFaces` and `IO/Mapp
 - **A file is read, not mapped**, where mapping is not supported or fails, when it is empty, and on a UNC path or a
   network or removable drive: a page that cannot be fetched there ends the process. The drive is the one the links lead
   to (`IO/LinkedPath` follows a linked folder as much as a linked file), and it is what .NET reports: a USB hard disk on
-  Windows, or an ext4 or exFAT USB drive on Linux, counts as fixed, so pulling one is not guarded against.
+  Windows, or an ext4 or exFAT USB drive on Linux, counts as fixed, so pulling one is not guarded against. A file whose
+  links cannot be followed (a volume mounted into a folder on Windows) is read too, and still shared, by its own path.
 - **Mappings are held strongly, faces weakly.** A file is keyed by its full path with links followed, length and last write time, so a replaced
   file is a new face and the old one keeps drawing.
 - **`LoadFromFile` and `LoadAllFromFile` keep reading the file and closing it**, for a file an app wants to rewrite.

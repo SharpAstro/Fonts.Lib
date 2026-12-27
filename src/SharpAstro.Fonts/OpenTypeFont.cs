@@ -994,7 +994,8 @@ public sealed class OpenTypeFont
     /// reads the file and closes it, for a file the app wants to rewrite.</para>
     ///
     /// <para>A file is read, not mapped, where mapping is not supported or fails, when it is empty, and on a UNC path
-    /// or a network or removable drive, judged by where its links lead. This goes by what .NET reports: a USB hard disk
+    /// or a network or removable drive, judged by where its links lead, or where that cannot be told (a volume mounted
+    /// into a folder on Windows). It is one face all the same. The drive goes by what .NET reports: a USB hard disk
     /// on Windows, or an ext4 or exFAT USB drive on Linux, counts as fixed and is mapped, and pulling it can end the
     /// process.</para>
     /// </summary>
