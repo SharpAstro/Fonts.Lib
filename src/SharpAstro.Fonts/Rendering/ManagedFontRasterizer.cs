@@ -18,6 +18,13 @@ namespace SharpAstro.Fonts.Rendering;
 /// <para>Loaded fonts are cached per (path or memory-id). Cache lookup is
 /// lock-free (<see cref="ConcurrentDictionary{TKey,TValue}"/>); per-glyph
 /// rendering allocates only the result bitmap.</para>
+///
+/// <para><b>A font file</b> is drawn from the one face of the process (<see cref="OpenTypeFont.LoadSharedById"/>), so
+/// every rasterizer and every other caller of it holds the same object. The file is mapped into memory for as long as
+/// the process runs, also after <see cref="Dispose"/>: on Windows a file it has drawn from cannot be overwritten in
+/// place, but can be deleted or renamed away and written anew. On Linux and macOS a file cut short under it ends the
+/// process. An app that must rewrite a font file in place gives the rasterizer its bytes with
+/// <see cref="RegisterFontFromMemory"/>.</para>
 /// </summary>
 public sealed class ManagedFontRasterizer : IDisposable
 {
@@ -1365,7 +1372,8 @@ public sealed class ManagedFontRasterizer : IDisposable
     public void Dispose()
     {
         // Managed fonts don't own native resources; clearing the cache is
-        // sufficient. Method retained for API parity with FreeType path.
+        // sufficient. A face of a file is shared, so this only lets go of it: another
+        // holder may still draw from it. Method retained for API parity with FreeType path.
         _fonts.Clear();
         _identityMemo.Clear();
         ClearRasterCaches();
@@ -1397,12 +1405,8 @@ public sealed class ManagedFontRasterizer : IDisposable
         if (fontPath.StartsWith("mem:", StringComparison.Ordinal))
             throw new InvalidOperationException($"Memory font not registered: '{fontPath}'");
 
-        // A '#N' suffix names a face inside a collection (see FontFaceId). Check the whole id as
-        // a path first so a file whose name genuinely ends that way still opens.
-        var font = FontFaceId.TryParse(fontPath, out var path, out var faceIndex) && !File.Exists(fontPath)
-            ? OpenTypeFont.LoadFromFile(path, faceIndex)
-            : OpenTypeFont.LoadFromFile(fontPath);
-        return _fonts.GetOrAdd(fontPath, font);
+        // The one face of the process, by path or face id. Held here until Dispose.
+        return _fonts.GetOrAdd(fontPath, OpenTypeFont.LoadSharedById(fontPath));
     }
 
     /// <summary>
