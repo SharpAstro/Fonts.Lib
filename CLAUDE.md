@@ -24,6 +24,21 @@ name, because importing the whole namespace clashes with `SharpAstro.Fonts.Table
 colour type here. `IGlyphSink` is `IPathSink` under its old name (an empty interface deriving from it): add commands to
 neither.
 
+## Font files on disk: mapped, and one face each (3.7)
+
+`OpenTypeFont.LoadShared` (and `LoadSharedById`, which `ManagedFontRasterizer` draws every path through) is one face per
+file and face index in the process. The rules, in `SharedFontFaces` and `IO/MappedFontFile`:
+
+- **A mapping is never unmapped**: no finalizer, no `Dispose` that lets the view go. The parsers work on spans, which do
+  not keep their `MemoryManager` alive, so nothing can know the last one is gone, and reading an unmapped page ends the
+  process with nothing to catch.
+- **The length is the file's**, not the view's capacity, which is rounded up to a whole page.
+- **A file is read, not mapped**, where mapping is not supported or fails, when it is empty, and on a UNC path or a
+  network or removable drive: a page that cannot be fetched there ends the process.
+- **Mappings are held strongly, faces weakly.** A file is keyed by full path, length and last write time, so a replaced
+  file is a new face and the old one keeps drawing.
+- **`LoadFromFile` and `LoadAllFromFile` keep reading the file and closing it**, for a file an app wants to rewrite.
+
 ## Blend modes and filters of a scene (2.0)
 
 - **`Compositing` is the one place a pixel is put on another**: the scene rasteriser's blended groups, a filter's
