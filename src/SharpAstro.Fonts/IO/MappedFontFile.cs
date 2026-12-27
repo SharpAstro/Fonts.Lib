@@ -28,12 +28,19 @@ internal sealed unsafe class MappedFontFile : MemoryManager<byte>
     /// otherwise read into an array. A file that cannot be mapped is read too, so what is thrown for one that cannot be
     /// opened is what <see cref="File.ReadAllBytes(string)"/> throws.
     /// </summary>
-    public static ReadOnlyMemory<byte> Open(string fullPath)
-        => MayMap(fullPath) && TryMap(fullPath) is { } mapped ? mapped.Memory : File.ReadAllBytes(fullPath);
+    public static ReadOnlyMemory<byte> Open(string fullPath) => Open(fullPath, DriveTypeOf);
+
+    /// <inheritdoc cref="Open(string)"/>
+    /// <param name="fullPath">The file's full path, with no link in it (<see cref="LinkedPath.Resolve(string)"/>).</param>
+    /// <param name="driveTypeOf">What kind of drive a path is on.</param>
+    internal static ReadOnlyMemory<byte> Open(string fullPath, Func<string, DriveType> driveTypeOf)
+        => MayMap(fullPath, driveTypeOf) && TryMap(fullPath) is { } mapped ? mapped.Memory : File.ReadAllBytes(fullPath);
 
     /// <summary>
     /// Whether the file may be mapped. A page of a mapped file that cannot be fetched (the share went away, the drive
     /// was pulled out) ends the process instead of throwing, so only a file on a fixed or RAM drive is mapped.
+    /// <para>This goes by what .NET reports. A USB hard disk reports fixed on Windows, and so does an ext4 or exFAT USB
+    /// drive on Linux, where the answer goes by the file system's name: such a drive is not detected.</para>
     /// </summary>
     internal static bool MayMap(string fullPath) => MayMap(fullPath, DriveTypeOf);
 
@@ -57,7 +64,7 @@ internal sealed unsafe class MappedFontFile : MemoryManager<byte>
     }
 
     // Windows answers for a drive letter; elsewhere the file system is the one the file itself is on.
-    private static DriveType DriveTypeOf(string fullPath)
+    internal static DriveType DriveTypeOf(string fullPath)
         => new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(fullPath)! : fullPath).DriveType;
 
     private static MappedFontFile? TryMap(string fullPath)

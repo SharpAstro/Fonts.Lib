@@ -980,8 +980,8 @@ public sealed class OpenTypeFont
     /// caller, on any thread, gets the same object for as long as anyone holds it. The file is mapped into memory once
     /// rather than read, so only the pages that are used cost memory, and the faces of a collection share the mapping.
     ///
-    /// <para><b>Which file:</b> the full path (ignoring case on Windows), the length and the last write time. A file
-    /// that was replaced gives a new face, and faces already handed out keep drawing the old one.</para>
+    /// <para><b>Which file:</b> the full path with its links followed, a linked folder's too (ignoring case on
+    /// Windows), the length and the last write time. A file that was replaced gives a new face, and faces already handed out keep drawing the old one.</para>
     ///
     /// <para><b>How long:</b> the face, its parsed tables and the bytes of a file that was read live as long as
     /// somebody holds the face. A mapping lives as long as the process, also when the face was dropped and also when
@@ -994,7 +994,9 @@ public sealed class OpenTypeFont
     /// reads the file and closes it, for a file the app wants to rewrite.</para>
     ///
     /// <para>A file is read, not mapped, where mapping is not supported or fails, when it is empty, and on a UNC path
-    /// or a network or removable drive.</para>
+    /// or a network or removable drive, judged by where its links lead. This goes by what .NET reports: a USB hard disk
+    /// on Windows, or an ext4 or exFAT USB drive on Linux, counts as fixed and is mapped, and pulling it can end the
+    /// process.</para>
     /// </summary>
     /// <remarks>Throws the exception types <see cref="LoadFromFile(string, int)"/> throws.</remarks>
     public static OpenTypeFont LoadShared(string path, int faceIndex = 0)

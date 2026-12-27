@@ -21,8 +21,8 @@ namespace SharpAstro.Fonts.Rendering;
 ///
 /// <para><b>A font file</b> is drawn from the one face of the process (<see cref="OpenTypeFont.LoadSharedById"/>), so
 /// every rasterizer and every other caller of it holds the same object. The file is mapped into memory for as long as
-/// the process runs, also after <see cref="Dispose"/>: on Windows a file it has drawn from cannot be overwritten in
-/// place, but can be deleted or renamed away and written anew. On Linux and macOS a file cut short under it ends the
+/// the process runs, also after <see cref="Dispose"/>: on Windows a file it has drawn from, or has tried to load,
+/// cannot be overwritten in place, but can be deleted or renamed away and written anew. On Linux and macOS a file cut short under it ends the
 /// process. An app that must rewrite a font file in place gives the rasterizer its bytes with
 /// <see cref="RegisterFontFromMemory"/>.</para>
 /// </summary>
