@@ -12,6 +12,7 @@ internal static class Fixtures
     public const string SourceSans3  = "SourceSans3-Regular.otf";
     public const string RobotoFlex   = "RobotoFlex.ttf";
     public const string NotoSansJP   = "NotoSansJP-Regular.otf";
+    public const string NotoSansSC   = "NotoSansSC-Regular.otf";
     public const string Noto_COLRv1  = "Noto-COLRv1.ttf";
     public const string NotoColorEmoji = "NotoColorEmoji.ttf";
     public const string Merida       = "Merida.ttf";

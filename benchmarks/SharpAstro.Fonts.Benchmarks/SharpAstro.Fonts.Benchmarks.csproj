@@ -37,6 +37,12 @@
     <Compile Include="..\..\tests\SharpAstro.Fonts.Tests\Reference\LegacySmoothRasterizer.cs" Link="Reference\LegacySmoothRasterizer.cs" />
   </ItemGroup>
 
+  <!-- The MTSDF generator as it was before FON65, which the tests hold the product's bytes to, for SdfBenchmarks and
+       the mtsdf diagnostic to time the product against. Linked, so there is one copy. -->
+  <ItemGroup>
+    <Compile Include="..\..\tests\SharpAstro.Fonts.Tests\Reference\LegacyMsdf\*.cs" Link="Reference\LegacyMsdf\%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Reuse the test fixture fonts (linked, not copied). -->
   <ItemGroup>
     <Content Include="..\..\tests\SharpAstro.Fonts.Tests\Fixtures\**"
