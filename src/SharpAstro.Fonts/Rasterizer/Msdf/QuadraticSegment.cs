@@ -107,7 +107,7 @@ internal sealed class QuadraticSegment : EdgeSegment
         }
     }
 
-    public override void AddRayCrossings(double y, double xOrigin, ref int winding)
+    public override int RayCrossings(double y, Span<RayCrossing> into)
     {
         // Single interior y-extremum where dY/dt = 2(ab + t·br).Y = 0.
         var ab = _p1 - _p0;
@@ -116,6 +116,6 @@ internal sealed class QuadraticSegment : EdgeSegment
         var n = 0;
         if (br.Y != 0)
             ext[n++] = -ab.Y / br.Y;
-        CountMonotoneCrossings(_p0.Y, _p2.Y, ext, n, y, xOrigin, ref winding);
+        return MonotoneCrossings(_p0.Y, _p2.Y, ext, n, y, into);
     }
 }

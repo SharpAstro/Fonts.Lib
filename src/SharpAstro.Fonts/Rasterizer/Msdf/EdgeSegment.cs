@@ -1,6 +1,12 @@
 namespace SharpAstro.Fonts.Rasterizer.Msdf;
 
 /// <summary>
+/// Where an edge crosses a horizontal line: the crossing's x, and +1 where the contour moves up through the line, −1
+/// where it moves down.
+/// </summary>
+internal readonly record struct RayCrossing(double X, int Sign);
+
+/// <summary>
 /// One outline segment of a glyph contour — a line, quadratic, or cubic Bézier —
 /// carrying its msdfgen edge colour. The signed-distance math (closest point,
 /// sign from the cross product, the orthogonality tiebreak, and the endpoint
@@ -55,14 +61,15 @@ internal abstract class EdgeSegment
     /// <summary>Expand the axis-aligned ink box to include this segment (endpoints + interior extrema).</summary>
     public abstract void ExtendBounds(ref double left, ref double bottom, ref double right, ref double top);
 
+    /// <summary>The most crossings any segment has with a horizontal line (a cubic's three).</summary>
+    public const int MaxRayCrossings = 3;
+
     /// <summary>
-    /// Add this segment's contribution to the nonzero winding number of a point:
-    /// count crossings of the rightward horizontal ray at <paramref name="y"/>
-    /// that lie strictly right of <paramref name="xOrigin"/>, signed by whether
-    /// the contour is moving up (+1) or down (−1) through the ray. Used only for
-    /// the polarity safety net.
+    /// Write where this segment crosses the horizontal line at <paramref name="y"/> into <paramref name="into"/>,
+    /// which holds at least <see cref="MaxRayCrossings"/>, and return how many there are. Where they are does not
+    /// depend on the point asking, so one call serves every point of a row: see <see cref="Shape.WindingRightOf"/>.
     /// </summary>
-    public abstract void AddRayCrossings(double y, double xOrigin, ref int winding);
+    public abstract int RayCrossings(double y, Span<RayCrossing> into);
 
     /// <summary>
     /// Convert the closest-point signed distance into a pseudo-distance when the
@@ -98,7 +105,7 @@ internal abstract class EdgeSegment
     protected static int Sign(double n) => n > 0 ? 1 : n < 0 ? -1 : 0;
 
     /// <summary>
-    /// Net signed ray crossings for a curve segment, counted per <em>y-monotone piece</em>
+    /// The ray crossings of a curve segment, found per <em>y-monotone piece</em>
     /// (pieces split at the interior roots of dY/dt) with the same half-open interval rule the
     /// linear segment uses: a piece traversing y from <c>ya</c> to <c>yb</c> crosses the ray iff
     /// <c>y ∈ [min, max)</c> including the piece's LOW end and excluding its HIGH end, signed by
@@ -113,9 +120,10 @@ internal abstract class EdgeSegment
     /// (bit-identical to the adjacent segments' shared endpoints, keeping the half-open
     /// boundaries consistent across joints).
     /// </summary>
-    protected void CountMonotoneCrossings(double y0, double y1, ReadOnlySpan<double> interiorExtrema, int extremaCount,
-        double y, double xOrigin, ref int winding)
+    protected int MonotoneCrossings(double y0, double y1, ReadOnlySpan<double> interiorExtrema, int extremaCount,
+        double y, Span<RayCrossing> into)
     {
+        var count = 0;
         Span<double> ts = stackalloc double[4];
         Span<double> ys = stackalloc double[4];
         var m = 0;
@@ -148,8 +156,9 @@ internal abstract class EdgeSegment
                 if (Point(mid).Y <= y == ascending) lo = mid;
                 else hi = mid;
             }
-            if (Point(0.5 * (lo + hi)).X > xOrigin)
-                winding += sign;
+            into[count++] = new RayCrossing(Point(0.5 * (lo + hi)).X, sign);
         }
+
+        return count;
     }
 }

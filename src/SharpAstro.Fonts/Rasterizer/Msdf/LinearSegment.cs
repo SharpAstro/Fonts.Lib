@@ -44,14 +44,13 @@ internal sealed class LinearSegment(Vector2D p0, Vector2D p1) : EdgeSegment
         Include(_p1, ref left, ref bottom, ref right, ref top);
     }
 
-    public override void AddRayCrossings(double y, double xOrigin, ref int winding)
+    public override int RayCrossings(double y, Span<RayCrossing> into)
     {
-        if ((y >= _p0.Y && y < _p1.Y) || (y >= _p1.Y && y < _p0.Y))
-        {
-            var t = (y - _p0.Y) / (_p1.Y - _p0.Y);
-            if (Vector2D.Mix(_p0, _p1, t).X > xOrigin)
-                winding += Sign(_p1.Y - _p0.Y);
-        }
+        if (!((y >= _p0.Y && y < _p1.Y) || (y >= _p1.Y && y < _p0.Y)))
+            return 0;
+        var t = (y - _p0.Y) / (_p1.Y - _p0.Y);
+        into[0] = new RayCrossing(Vector2D.Mix(_p0, _p1, t).X, Sign(_p1.Y - _p0.Y));
+        return 1;
     }
 
     internal static void Include(Vector2D p, ref double left, ref double bottom, ref double right, ref double top)
