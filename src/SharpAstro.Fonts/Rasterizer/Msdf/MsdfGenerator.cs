@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace SharpAstro.Fonts.Rasterizer.Msdf;
 
 /// <summary>
@@ -39,9 +41,42 @@ internal static class MsdfGenerator
         for (var py = 0; py < height; py++)
             GenerateRow(shape, windings, pixels, width, py, invRange, projection);
 
-        CorrectPolarity(shape, pixels, width, height, projection);
-        ErrorCorrect(shape, pixels, width, height, projection);
+        // Both corrections ask the exact fill at the same texel centres, so it is worked out once.
+        var fill = ArrayPool<bool>.Shared.Rent(width * height);
+        try
+        {
+            FillMask(shape, width, height, projection, fill);
+            CorrectPolarity(fill, pixels, width, height);
+            ErrorCorrect(fill, pixels, width, height);
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(fill);
+        }
+
         ErrorCorrectInterpolation(pixels, width, height);
+    }
+
+    /// <summary>
+    /// Whether each texel centre is inside the glyph (the nonzero-winding test), row-major. A row's crossings are
+    /// found once and every texel of the row counts those right of it.
+    /// </summary>
+    private static void FillMask(Shape shape, int width, int height, CellProjection projection, bool[] fill)
+    {
+        var crossings = ArrayPool<RayCrossing>.Shared.Rent(shape.RayCrossingCapacity);
+        try
+        {
+            for (var py = 0; py < height; py++)
+            {
+                var row = crossings.AsSpan(0, shape.RayCrossings(projection.Project(0, py).Y, crossings));
+                for (var px = 0; px < width; px++)
+                    fill[py * width + px] = Shape.WindingRightOf(row, projection.Project(px, py).X) != 0;
+            }
+        }
+        finally
+        {
+            ArrayPool<RayCrossing>.Shared.Return(crossings);
+        }
     }
 
     /// <summary>Fill the per-edge hoisted constants (endpoints, tangents, bisectors) the sampler reads per texel.</summary>
@@ -197,7 +232,7 @@ internal static class MsdfGenerator
     /// sign: the combiner has already measured with the windings the wrong way
     /// round.
     /// </summary>
-    private static void CorrectPolarity(Shape shape, float[] pixels, int width, int height, CellProjection projection)
+    private static void CorrectPolarity(bool[] fill, float[] pixels, int width, int height)
     {
         var mismatches = 0;
         var matches = 0;
@@ -212,8 +247,7 @@ internal static class MsdfGenerator
                 if (Math.Abs(median - 0.5f) < 0.25f) // skip the antialiased boundary band
                     continue;
                 var insideByField = median > 0.5f;
-                var insideByWinding = shape.WindingAt(projection.Project(px, py)) != 0;
-                if (insideByField == insideByWinding)
+                if (insideByField == fill[py * width + px])
                     matches++;
                 else
                     mismatches++;
@@ -227,7 +261,7 @@ internal static class MsdfGenerator
 
     /// <summary>
     /// Error correction against the glyph's <em>exact</em> fill (the scanline
-    /// nonzero-winding test) rather than the reconstructed alpha — because the
+    /// nonzero-winding test, <see cref="FillMask"/>) rather than the reconstructed alpha — because the
     /// overlapping-contour combiner can produce a wrong-signed <em>true</em>
     /// distance in a thin region near a sharp concave/reversal corner, where the
     /// field reports outside well inside the ink. An accurate field's sign at a
@@ -237,14 +271,14 @@ internal static class MsdfGenerator
     /// it. Genuine edges and sharp corners agree in sign and are left untouched,
     /// so multi-channel sharpening survives everywhere it is real.
     /// </summary>
-    private static void ErrorCorrect(Shape shape, float[] px, int width, int height, CellProjection projection)
+    private static void ErrorCorrect(bool[] fill, float[] px, int width, int height)
     {
         for (var py = 0; py < height; py++)
         {
             for (var pxi = 0; pxi < width; pxi++)
             {
                 var o = (py * width + pxi) * 4;
-                var insideExact = shape.WindingAt(projection.Project(pxi, py)) != 0;
+                var insideExact = fill[py * width + pxi];
 
                 // Reflect the true-distance channel to the exact-fill side (1 - v flips across 0.5, keeping |v - 0.5|).
                 if (px[o + 3] > 0.5f != insideExact)

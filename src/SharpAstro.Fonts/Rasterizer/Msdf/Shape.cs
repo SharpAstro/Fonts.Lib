@@ -18,8 +18,8 @@ internal sealed class Contour
 
 /// <summary>
 /// A glyph outline as contours of edge segments, y pointing up (the
-/// FreeType/msdfgen frame). Carries the bounds and a nonzero-winding point test
-/// used by the generator's polarity safety net.
+/// FreeType/msdfgen frame). Carries the bounds and the nonzero-winding test
+/// the generator asks for the exact fill.
 /// </summary>
 internal sealed class Shape
 {
@@ -72,18 +72,50 @@ internal sealed class Shape
                 contour.Reverse();
     }
 
-    /// <summary>
-    /// The nonzero winding number of <paramref name="p"/>: net signed crossings
-    /// of a rightward horizontal ray. Nonzero ⇒ inside the filled region,
-    /// independent of the font's contour orientation.
-    /// </summary>
-    public int WindingAt(Vector2D p)
+    /// <summary>How many crossings <see cref="RayCrossings"/> may write: the room its caller has to give it.</summary>
+    public int RayCrossingCapacity
     {
-        var winding = 0;
+        get
+        {
+            var edges = 0;
+            foreach (var contour in Contours)
+                edges += contour.Edges.Count;
+            return edges * EdgeSegment.MaxRayCrossings;
+        }
+    }
+
+    /// <summary>
+    /// Write where the outline crosses the horizontal line at <paramref name="y"/> into <paramref name="into"/>, which
+    /// holds at least <see cref="RayCrossingCapacity"/>, and return how many there are.
+    /// </summary>
+    public int RayCrossings(double y, Span<RayCrossing> into)
+    {
+        var count = 0;
         foreach (var contour in Contours)
             foreach (var edge in contour.Edges)
-                edge.AddRayCrossings(p.Y, p.X, ref winding);
+                count += edge.RayCrossings(y, into[count..]);
+        return count;
+    }
+
+    /// <summary>
+    /// The nonzero winding number of the point at <paramref name="x"/> on the line <paramref name="crossings"/> were
+    /// found on: the signs of those strictly right of it. Nonzero ⇒ inside the filled region, independent of the
+    /// font's contour orientation.
+    /// </summary>
+    public static int WindingRightOf(ReadOnlySpan<RayCrossing> crossings, double x)
+    {
+        var winding = 0;
+        foreach (var crossing in crossings)
+            if (crossing.X > x)
+                winding += crossing.Sign;
         return winding;
+    }
+
+    /// <summary>The nonzero winding number of <paramref name="p"/>: <see cref="WindingRightOf"/> on its own line.</summary>
+    public int WindingAt(Vector2D p)
+    {
+        var crossings = new RayCrossing[RayCrossingCapacity];
+        return WindingRightOf(crossings.AsSpan(0, RayCrossings(p.Y, crossings)), p.X);
     }
 }
 

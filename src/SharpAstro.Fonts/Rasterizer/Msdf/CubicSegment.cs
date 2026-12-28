@@ -134,7 +134,7 @@ internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector
                 LinearSegment.Include(Point(t[i]), ref left, ref bottom, ref right, ref top);
     }
 
-    public override void AddRayCrossings(double y, double xOrigin, ref int winding)
+    public override int RayCrossings(double y, Span<RayCrossing> into)
     {
         // Up to two interior y-extrema where dY/dt = 3c3·t² + 2c2·t + c1 (Y components) = 0.
         var c3 = _p3 - 3 * _p2 + 3 * _p1 - _p0;
@@ -144,6 +144,6 @@ internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector
         var n = EquationSolver.SolveQuadratic(ext, 3 * c3.Y, 2 * c2.Y, c1.Y);
         if (n < 0)
             n = 0;
-        CountMonotoneCrossings(_p0.Y, _p3.Y, ext, n, y, xOrigin, ref winding);
+        return MonotoneCrossings(_p0.Y, _p3.Y, ext, n, y, into);
     }
 }
