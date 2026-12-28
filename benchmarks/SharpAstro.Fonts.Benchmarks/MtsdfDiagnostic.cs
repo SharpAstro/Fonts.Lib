@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using SharpAstro.Fonts.Outlines;
 using SharpAstro.Fonts.Rasterizer;
@@ -25,6 +26,7 @@ internal static class MtsdfDiagnostic
     /// <param name="count">How many characters to take from each of the two Chinese ranges.</param>
     public static void Run(int count)
     {
+        var whole = Stopwatch.StartNew();
         var dejaVu = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.DejaVuSans));
         var notoSc = OpenTypeFont.LoadFromFile(Fixtures.Path(Fixtures.NotoSansSC));
 
@@ -65,11 +67,21 @@ internal static class MtsdfDiagnostic
             var passes = 0;
             do
             {
-                oldCpu += Time(Legacy.RasterizeAuto, glyphs, before);
-                newCpu += Time(MsdfRasterizer.RasterizeAuto, glyphs, after);
+                // The sides take turns to go first, so that neither always pays for what the other leaves behind.
+                if (passes % 2 == 0)
+                {
+                    oldCpu += Time(Legacy.RasterizeAuto, glyphs, before);
+                    newCpu += Time(MsdfRasterizer.RasterizeAuto, glyphs, after);
+                }
+                else
+                {
+                    newCpu += Time(MsdfRasterizer.RasterizeAuto, glyphs, after);
+                    oldCpu += Time(Legacy.RasterizeAuto, glyphs, before);
+                }
+
                 passes++;
             }
-            while (oldCpu < LeastCpu || newCpu < LeastCpu);
+            while (passes % 2 != 0 || oldCpu < LeastCpu || newCpu < LeastCpu);
 
             var differ = before.Zip(after).Count(pair => !Same(pair.First, pair.Second));
             var oldMs = oldCpu.TotalMilliseconds / (passes * glyphs.Length);
@@ -77,6 +89,8 @@ internal static class MtsdfDiagnostic
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"{name,-34}{glyphs.Length,6}{glyphs.Average(Edges),8:F1}{oldMs,9:F2}{newMs,9:F2}{oldMs / newMs,9:F2}{differ,8}"));
         }
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Took {whole.Elapsed.TotalSeconds:F0} s."));
     }
 
     private static Glyph[] Glyphs(OpenTypeFont font, IEnumerable<int> codepoints) =>
