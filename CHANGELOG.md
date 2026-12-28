@@ -6,6 +6,25 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.9
+
+**Small hinted letters keep their shape in fonts made for black and white screens**, Arial, Times New Roman, Georgia, Verdana and Courier New among
+them. No API change; hinted bitmaps change.
+
+- **Nothing moves once a glyph program has run IUP along both axes**, as in FreeType's v40. What such programs do after it turns single pixels on or
+  off for black and white, and drawn smoothly it dents the outline: Arial's D had no shoulders from 9 to 17 px.
+- **DELTAP and SHPIX move a glyph's point only where it was already touched along y, or belongs to a composite.** This is Microsoft's rule for such
+  fonts, and FreeType's.
+- **`GETINFO` tells a font that its letters are smoothed as ClearType's are**: on, placed on parts of a pixel, smoothed along y as well, in grey. It
+  said no before, and Arial, Times New Roman, Georgia, Trebuchet and Tahoma then ran the program they have for black and white.
+- **`INSTCTRL` is honoured.** A font can turn its glyph programs off at a size, as ttfautohint's do above 200 px, and can say that it is made for
+  ClearType, in which case the first two rules do not apply to it.
+- **`MIRP` looks at the CVT cut-in only where it rounds**, as the spec has it.
+
+Measured against FreeType 2.14.1 over the printable ASCII letters of the 208 hinted fonts of a Windows machine at 10, 13, 17 and 24 px, 77,971 letters: the
+difference to FreeType's letter, over its ink, is 0.051 on average where it was 0.071, and 1,103 letters are off by more than half their ink where it
+was 1,971. 5,139 letters are nearer to FreeType's by 0.05 or more, 15 are further from it, and no font is.
+
 ## 3.8
 
 **Hinting no longer tears letters apart** in fonts hinted by ttfautohint (#62, seen in Patrick Hand). No API change; hinted bitmaps change.

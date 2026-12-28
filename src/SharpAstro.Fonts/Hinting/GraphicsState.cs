@@ -45,8 +45,18 @@ internal struct GraphicsState
     public short FreeX, FreeY;
     public short DualX, DualY;
 
-    /// <summary>Instruction control flags (set by INSTCTRL).</summary>
+    /// <summary>What INSTCTRL has turned on: <see cref="GlyphProgramsOff"/>, <see cref="PrepIgnored"/> and
+    /// <see cref="NativeClearType"/>, flag 2^(s-1) for selector s.</summary>
     public byte InstructControl;
+
+    /// <summary>INSTCTRL selector 1: at this size no glyph program is run.</summary>
+    public const byte GlyphProgramsOff = 1;
+
+    /// <summary>INSTCTRL selector 2: glyph programs start from the defaults, whatever prep set. They always do here.</summary>
+    public const byte PrepIgnored = 2;
+
+    /// <summary>INSTCTRL selector 3: the font is made for ClearType, and its programs are taken as they are written.</summary>
+    public const byte NativeClearType = 4;
 
     /// <summary>Scan control flags.</summary>
     public ushort ScanControl;

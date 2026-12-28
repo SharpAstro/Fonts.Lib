@@ -26,8 +26,8 @@ internal static class HintingPipeline
     /// not in ems: from 8 to 200 px these fonts' grid fitting moves by less than the limit at every size. At a small
     /// size a torn glyph that stays within the limit is not caught.</para>
     ///
-    /// <para>Above 200 px the fallback also drops glyphs that this interpreter moves too far (seen from 277 px in
-    /// NotoSans-Regular and 328 px in Patrick Hand), so hinted and plain letters can stand side by side there.</para>
+    /// <para>Above 200 px NotoSans-Regular and Patrick Hand turn their programs off (INSTCTRL), so none of their letters is
+    /// hinted there. While that was not heard, some were moved too far from 277 px on and dropped, beside hinted ones.</para>
     /// </summary>
     internal const int MaxVerticalMovePx = 5;
 
@@ -104,7 +104,7 @@ internal static class HintingPipeline
             interp.ResetInstructionBudget();
             try
             {
-                interp.RunGlyphProgram(instructions, zone);
+                interp.RunGlyphProgram(instructions, zone, font.Glyf is { } glyf && glyf.IsComposite(glyphId));
             }
             catch (HintingBudgetExceededException)
             {

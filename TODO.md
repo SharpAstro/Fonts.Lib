@@ -51,12 +51,15 @@ Known approximations vs FreeType:
 - **Phantom-point touched flags**: SHZ shifts phantom points via the same
   `MovePoint` that sets touched flags, where the spec shifts without
   touching. Cumulative effect acceptable in practice (`Interpreter.cs`).
-- **v40's y rules are only partly applied.** A glyph program moves no point along
-  x (`MovePoint`, `SHPIX`), as FreeType's backward-compatibility mode has it. Its
-  y rules are not all here: FreeType also drops y moves once IUP has run on both
-  axes (the post-IUP curfew), and lets SHPIX and DELTAP move y only on a point
-  already touched in y (or a composite's). `AGlyphProgram_MovesNoPointAlongX`
-  holds the x rule; nothing holds these yet.
+- **v40's compatibility rules** are applied to a font that does not say by INSTCTRL that it is made for ClearType: a glyph
+  program moves no point along x, nothing moves once IUP has run on both axes, and SHPIX and DELTAP move y only on a
+  point already touched in y or a composite's (`Interpreter.Compatible`, `OutlineFinished`, `MayNudge`). The x rule
+  holds for every font here, one made for ClearType included, which FreeType would let move points along x.
+  `AGlyphProgram_MovesNoPointAlongX` and `HintingCompatibilityTests` hold them.
+- **Open: a glyph program starts from the defaults and not from what `prep` left**, which the spec has it do unless
+  `prep` says otherwise (INSTCTRL selector 2). Only the CVT cut-in makes a difference. Carried over, 394 letters of
+  the 77,971 measured for 3.9 came nearer to FreeType's and 76 went further from it, most of these a row too high in
+  Palatino at 24 px, Verdana and Comic Sans at 17 px, so something else is still off. Measured, not looked into.
 - **No FreeType conformance oracle.** `HintingFoundationTests` only checks
   hinted width is within ~1 px; there is no per-point comparison against
   FreeType, so hinting accuracy is unverified against ground truth. A
@@ -76,11 +79,10 @@ Known approximations vs FreeType:
   and measured against FreeType 2.14.3 at 12, 20, 40 and 100 px, a glyph is on
   another pixel row in 273, 332, 260 and 179 of Noto Sans's 2397 glyphs (13 by two
   rows or more at 12 px), and in 95, 81, 116 and 134 of DejaVu Sans's 1031 (39 by
-  two or more at 100 px). Measured but not looked into. Above 200 px some glyphs
-  move so far that the net above drops them. A likely cause, not proved:
-  `INSTCTRL` is never honoured (its value is lost in the cast to `byte`, and
-  nothing reads `InstructControl`), so a `prep` that turns hinting off above a
-  size (ttfautohint's `-G 200`, as in Patrick Hand) is hinted anyway.
+  two or more at 100 px). Measured but not looked into. Above 200 px both Noto
+  Sans and Patrick Hand turn hinting off in `prep` (ttfautohint's `-G 200`), which
+  is honoured since 3.9; before, some glyphs moved so far that the net above
+  dropped them.
 - **Three compounding interpreter defects — FIXED.** The `g`/`x` hang, the `t`
   1-pixel collapse and the deformed Arabic letterforms were all one story, and
   each defect hid the next. Kept because the *reason* nothing caught them is the

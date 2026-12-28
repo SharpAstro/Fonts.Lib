@@ -66,6 +66,26 @@ internal sealed class Interpreter
     /// grayscale mode, X-direction point movements are suppressed in glyph
     /// programs to preserve sub-pixel positioning (matching FT behavior).</summary>
     private bool _inGlyphProgram;
+
+    /// <summary>Whether the running glyph program is a composite's.</summary>
+    private bool _composite;
+
+    /// <summary>Which of the two IUPs the running glyph program has done.</summary>
+    private bool _iupXDone, _iupYDone;
+
+    /// <summary>
+    /// v40's backward-compatibility mode (FreeType's name for it). Most fonts have programs written for black and white
+    /// letters, and what those do to single pixels harms a smooth letter. So some of it is passed over, unless the font says
+    /// by INSTCTRL that it is made for ClearType.
+    /// </summary>
+    private bool Compatible => _inGlyphProgram && (_gs.InstructControl & GraphicsState.NativeClearType) == 0;
+
+    /// <summary>
+    /// Once IUP has run along both axes the outline is finished: what a program does after that are corrections of single
+    /// pixels, and FreeType's v40 passes over them. Drawn all the same they took the shoulders off Arial's D from 9 to
+    /// 17 px.
+    /// </summary>
+    private bool OutlineFinished => Compatible && _iupXDone && _iupYDone;
     private Zone _twilight;
     // Default placeholder so prep programs that touch glyph-zone state during
     // size change don't NPE. Real zone is plumbed in by RunGlyphProgram.
@@ -142,16 +162,27 @@ internal sealed class Interpreter
     /// <summary>
     /// Run a glyph's instruction stream over the given <paramref name="zone"/>
     /// (which should hold the glyph's points + 4 phantom points pre-loaded).
+    /// <paramref name="composite"/> says that it is a composite glyph's.
+    /// Nothing is run where prep has turned glyph programs off for this size (INSTCTRL selector 1).
     /// </summary>
-    public void RunGlyphProgram(byte[] instructions, Zone zone)
+    public void RunGlyphProgram(byte[] instructions, Zone zone, bool composite = false)
     {
         if (instructions.Length == 0) return;
+        // What prep said by INSTCTRL holds for every glyph.
+        var control = _gs.InstructControl;
+        if ((control & GraphicsState.GlyphProgramsOff) != 0) return;
         _glyph = zone;
-        // Each glyph starts with default GS (per spec).
+        // The rest of the state starts from its defaults. The spec has it start from what prep left (the CVT cut-in above
+        // all), which is not done yet: see TODO.md "Hinting".
         _gs = GraphicsState.Default;
+        _gs.InstructControl = control;
+        _composite = composite;
+        _iupXDone = _iupYDone = false;
         _inGlyphProgram = true;
         Execute(instructions, 0, instructions.Length);
         _inGlyphProgram = false;
+        // The next glyph starts from what prep said again.
+        _gs.InstructControl = control;
     }
 
     private int ScaleFunits(int funits)
@@ -370,9 +401,16 @@ internal sealed class Interpreter
             case Op.MPS:     Push((int)MathF.Round(_ppem)); break; // same as MPPEM in modern fonts
             case Op.GETINFO:
             {
+                // Version 40, and what a font may ask it, by the GETINFO table of the OpenType spec. Letters are smoothed as
+                // ClearType smooths them. A font that is told no runs the program it has for black and white, as Arial, Times
+                // New Roman and Georgia do. Selector bit 5 asks for the font smoothing before ClearType, which this is not.
                 var selector = Pop();
                 int result = 0;
                 if ((selector & 1) != 0) result |= 40; // version 40 (FreeType-compatible)
+                if ((selector & (1 << 6)) != 0) result |= 1 << 13;  // ClearType
+                if ((selector & (1 << 10)) != 0) result |= 1 << 17; // letters are placed on parts of a pixel
+                if ((selector & (1 << 11)) != 0) result |= 1 << 18; // smoothed along y as along x
+                if ((selector & (1 << 12)) != 0) result |= 1 << 19; // in grey
                 Push(result);
                 break;
             }
@@ -519,7 +557,7 @@ internal sealed class Interpreter
                 for (var i = 0; i < _gs.Loop; i++)
                 {
                     var p = Pop();
-                    if ((uint)p < (uint)z.PointCount)
+                    if ((uint)p < (uint)z.PointCount && !OutlineFinished)
                         z.Flags[p] = (byte)(z.Flags[p] ^ Zone.FlagOnCurve);
                 }
                 _gs.Loop = 1;
@@ -530,6 +568,7 @@ internal sealed class Interpreter
             {
                 var hi = Pop();
                 var lo = Pop();
+                if (OutlineFinished) break;
                 var z = GetZone(1);
                 var on = ((Op)op) == Op.FLIPRGON;
                 for (var p = lo; p <= hi && (uint)p < (uint)z.PointCount; p++)
@@ -585,9 +624,14 @@ internal sealed class Interpreter
 
             case Op.INSTCTRL:
             {
+                // Selector s turns flag 2^(s-1) on by that value and off by 0. What a glyph program says so holds only for
+                // itself (RunGlyphProgram).
                 var selector = Pop();
                 var value = Pop();
-                _gs.InstructControl = (byte)((selector & 0xFF) | ((value & 0xFF) << 8));
+                if (selector is not (1 or 2 or 3)) break;
+                var flag = 1 << (selector - 1);
+                if (value != 0 && value != flag) break;
+                _gs.InstructControl = (byte)((_gs.InstructControl & ~flag) | value);
                 break;
             }
 
@@ -723,13 +767,14 @@ internal sealed class Interpreter
         // the tests allow. Only a move along x alone was dropped before: DejaVu Sans hints its
         // diagonal stems along diagonal vectors, which moved its w a pixel left at 12 and 13 px,
         // so a space before a w lost a third of its width (pilot #1628).
+        // Along y nothing moves any more once the outline is finished (OutlineFinished).
         if (fx != 0 && !_inGlyphProgram)
         {
             var dF = (int)(((long)distance * fx) / pdf);
             z.CurX[pIdx] += dF;
             z.Flags[pIdx] |= Zone.FlagTouchedX;
         }
-        if (fy != 0)
+        if (fy != 0 && !OutlineFinished)
         {
             var dF = (int)(((long)distance * fy) / pdf);
             z.CurY[pIdx] += dF;
@@ -763,6 +808,15 @@ internal sealed class Interpreter
         step = mag >= 8 ? mag - 7 : mag - 8;
     }
 
+    /// <summary>
+    /// Whether DELTAP or SHPIX may move a point of the glyph. In compatibility mode only one already touched along y, before
+    /// the outline is finished: moving it moves its stroke. A point nothing has touched is moved to turn a single pixel on or
+    /// off, which dents a smooth outline. A composite's points count as touched, by the programs of its parts. (Microsoft,
+    /// "Backwards compatibility of TrueType instructions with Microsoft ClearType", the section on DELTAP and SHPIX.)
+    /// </summary>
+    private bool MayNudge(Zone z, int p) => !Compatible
+        || (!OutlineFinished && (_composite ? _gs.FreeY != 0 : (z.Flags[p] & Zone.FlagTouchedY) != 0));
+
     /// <summary>Apply DELTAP1/2/3 — see opcode-block comment for stack layout.</summary>
     private void ExecDeltap(int bias)
     {
@@ -785,6 +839,7 @@ internal sealed class Interpreter
             // safe when delta_shift > 6 (clamp to 0).
             var shift = 6 - (int)_gs.DeltaShift;
             var distance = shift >= 0 ? step << shift : step >> -shift;
+            if ((uint)p >= (uint)z.PointCount || !MayNudge(z, p)) continue;
             MovePoint(z, p, distance);
         }
     }
@@ -957,9 +1012,9 @@ internal sealed class Interpreter
         if (_gs.AutoFlip && (orgDist ^ cvtVal) < 0) cvtVal = -cvtVal;
 
         // Cut-in: if the original distance is too far from the CVT value, use the
-        // original (unrounded) instead.
+        // original instead. Only of a distance that is rounded, and between two points of one zone.
         var distance = cvtVal;
-        if (_gs.Zp1 != 0 && _gs.Zp0 != 0
+        if (useRound && _gs.Zp1 == _gs.Zp0
             && Math.Abs(cvtVal - orgDist) > _gs.ControlValueCutIn)
             distance = orgDist;
 
@@ -1152,10 +1207,12 @@ internal sealed class Interpreter
         var amount = Pop();
         var loop = Math.Max(1, _gs.Loop);
         var z = GetZone(_gs.Zp2);
+        // Points of the twilight zone are no outline: fonts keep heights there and set them by SHPIX.
+        var twilight = _gs.Zp0 == 0 || _gs.Zp1 == 0 || _gs.Zp2 == 0;
         for (var i = 0; i < loop; i++)
         {
             var p = Pop();
-            if ((uint)p >= (uint)z.PointCount) continue;
+            if ((uint)p >= (uint)z.PointCount || (!twilight && !MayNudge(z, p))) continue;
             // SHPIX moves directly along the freedom vector (no projection). Never along x in a glyph
             // program: v40's backward-compatibility rule, as in MovePoint (FT's Ins_SHPIX moves y only).
             if (_gs.FreeX != 0 && !_inGlyphProgram)
@@ -1311,7 +1368,9 @@ internal sealed class Interpreter
         // before RunGlyphProgram, so this runs for real glyph programs. _iupEnds
         // is only null in the fpgm/prep context (no glyph; IUP isn't legal there)
         // — guard and bail.
-        if (_iupEnds is null) return;
+        if (_iupEnds is null || OutlineFinished) return;
+        if (xAxis) _iupXDone = true;
+        else _iupYDone = true;
 
         var z = _glyph;
         if (z.PointCount == 0) return;
