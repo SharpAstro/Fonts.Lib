@@ -77,7 +77,7 @@ not edit the copy and do not loosen the test. What the faster generator does is 
 - **A texel starts from the last one's distances plus one step** (`ChannelReach`), which a distance cannot outgrow.
   It is a hint, not a proof: a channel that ends up farther than it was given (`MissedReach`)
   has the contour sampled again without one.
-- **A curve's fixed terms are worked out once**, grouped as the solve grouped them: `(3 * t) * ab` and
+- **A curve's fixed terms are worked out once**, at its first distance, grouped as the solve grouped them: `(3 * t) * ab` and
   `t * (3 * ab)` can differ in the last bit.
 
 Measure a change with `--mtsdf` (`MtsdfDiagnostic`: CPU time of this generator and the frozen one, and the glyphs

@@ -4,7 +4,7 @@ using SharpAstro.Fonts.Rasterizer.Msdf;
 namespace SharpAstro.Fonts.Tests;
 
 /// <summary>
-/// Guards <see cref="Shape.WindingAt"/> against the joint double-count: font outlines split
+/// Guards <see cref="Shape.RayCrossings"/> and <see cref="Shape.WindingRightOf"/> against the joint double-count: font outlines split
 /// curves at their extrema, so every round glyph has curve segments whose shared joint lies at
 /// an x-extremum with a vertical tangent. A horizontal ray through such a joint used to collect
 /// one root from each adjacent segment (t≈1 and t≈0, both inside the inclusive [0,1] filter),
@@ -16,6 +16,14 @@ namespace SharpAstro.Fonts.Tests;
 /// </summary>
 public class WindingRayTests
 {
+    // The winding of one point, asked the way the generator asks a row: the crossings of its line, then those
+    // right of it.
+    private static int WindingAt(Shape shape, Vector2D p)
+    {
+        var crossings = new RayCrossing[shape.RayCrossingCapacity];
+        return Shape.WindingRightOf(crossings.AsSpan(0, shape.RayCrossings(p.Y, crossings)), p.X);
+    }
+
     // A unit "circle" of four quadratic arcs, CCW, with joints at E(1,0), N(0,1), W(-1,0), S(0,-1).
     // E/W are x-extrema (vertical tangent, transversal crossing); N/S are y-extrema (tangent touch).
     private static Shape QuadCircle()
@@ -54,9 +62,9 @@ public class WindingRayTests
     {
         var s = Make(kind);
         // y = 0 passes exactly through the W and E joints (vertical-tangent x-extrema).
-        s.WindingAt(new Vector2D(0, 0)).ShouldNotBe(0, "centre must be inside");
-        s.WindingAt(new Vector2D(-2, 0)).ShouldBe(0, "point left of the shape must be outside (ray crosses both joints)");
-        s.WindingAt(new Vector2D(2, 0)).ShouldBe(0, "point right of the shape must be outside");
+        WindingAt(s, new Vector2D(0, 0)).ShouldNotBe(0, "centre must be inside");
+        WindingAt(s, new Vector2D(-2, 0)).ShouldBe(0, "point left of the shape must be outside (ray crosses both joints)");
+        WindingAt(s, new Vector2D(2, 0)).ShouldBe(0, "point right of the shape must be outside");
     }
 
     [Theory]
@@ -65,10 +73,10 @@ public class WindingRayTests
     {
         var s = Make(kind);
         // y = 1 grazes the N joint (horizontal tangent) — a touch, not a crossing.
-        s.WindingAt(new Vector2D(-2, 1)).ShouldBe(0);
-        s.WindingAt(new Vector2D(2, 1)).ShouldBe(0);
+        WindingAt(s, new Vector2D(-2, 1)).ShouldBe(0);
+        WindingAt(s, new Vector2D(2, 1)).ShouldBe(0);
         // y = -1 grazes the S joint likewise.
-        s.WindingAt(new Vector2D(-2, -1)).ShouldBe(0);
+        WindingAt(s, new Vector2D(-2, -1)).ShouldBe(0);
     }
 
     [Theory]
@@ -76,10 +84,10 @@ public class WindingRayTests
     public void OffJointRays_Sane(string kind)
     {
         var s = Make(kind);
-        s.WindingAt(new Vector2D(0, 0.5)).ShouldNotBe(0);
-        s.WindingAt(new Vector2D(0, -0.5)).ShouldNotBe(0);
-        s.WindingAt(new Vector2D(-2, 0.5)).ShouldBe(0);
-        s.WindingAt(new Vector2D(1.5, -0.5)).ShouldBe(0);
+        WindingAt(s, new Vector2D(0, 0.5)).ShouldNotBe(0);
+        WindingAt(s, new Vector2D(0, -0.5)).ShouldNotBe(0);
+        WindingAt(s, new Vector2D(-2, 0.5)).ShouldBe(0);
+        WindingAt(s, new Vector2D(1.5, -0.5)).ShouldBe(0);
     }
 
     /// <summary>

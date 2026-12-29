@@ -18,8 +18,8 @@ internal sealed class Contour
 
 /// <summary>
 /// A glyph outline as contours of edge segments, y pointing up (the
-/// FreeType/msdfgen frame). Carries the bounds and the nonzero-winding test
-/// the generator asks for the exact fill.
+/// FreeType/msdfgen frame). Carries the bounds and the ray crossings and
+/// nonzero winding the generator asks for the exact fill.
 /// </summary>
 internal sealed class Shape
 {
@@ -109,13 +109,6 @@ internal sealed class Shape
             if (crossing.X > x)
                 winding += crossing.Sign;
         return winding;
-    }
-
-    /// <summary>The nonzero winding number of <paramref name="p"/>: <see cref="WindingRightOf"/> on its own line.</summary>
-    public int WindingAt(Vector2D p)
-    {
-        var crossings = new RayCrossing[RayCrossingCapacity];
-        return WindingRightOf(crossings.AsSpan(0, RayCrossings(p.Y, crossings)), p.X);
     }
 }
 
