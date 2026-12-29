@@ -6,6 +6,25 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.10
+
+**Distance field (MTSDF) pictures cost less, and their bytes are unchanged**, so a baked `.sdfg` stays valid. No API
+change.
+
+- **An edge too far to change a texel is no longer solved**, the outline crossings of the fill check are worked out once
+  per row, and each curve keeps the terms of its distance solve that do not depend on the texel.
+- **Measured on a desktop** (x64), CPU time per glyph at 64 px, before (every edge asked at every texel) and after:
+
+  | Glyphs, NotoSansSC and DejaVuSans | Before | After |
+  | --- | ---: | ---: |
+  | a to z | 5.11 ms | 2.44 ms |
+  | U+4E00 on, cubics | 30.94 ms | 15.16 ms |
+  | U+4E00 on, quadratics | 34.96 ms | 17.19 ms |
+  | U+9F00 on, cubics | 51.11 ms | 28.48 ms |
+  | U+9F00 on, quadratics | 62.66 ms | 30.60 ms |
+
+  In a browser this is still to be measured, in TianWen.
+
 ## 3.9
 
 **Small hinted letters keep their shape in fonts made for black and white screens**, Arial, Times New Roman, Georgia, Verdana and Courier New among
