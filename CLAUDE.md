@@ -65,6 +65,26 @@ place for COLR), and what mixes neighbouring pixels weights them by their alpha 
 `SceneRasterizer`'s `Texel`): an empty pixel's colour means nothing. Held by `ColrTests`'
 `..._ABitmapPutOnWhite_IsItsLayersPutOnWhite` and `CbdtTests`' `..._KeepsItsColourToTheEdge`.
 
+## A distance field's bytes are held to the generator before it (3.10)
+
+`MtsdfSameBytesTests` compares every MTSDF picture with `tests/SharpAstro.Fonts.Tests/Reference/LegacyMsdf`, a frozen
+copy of the generator that asks every edge at every texel. A baked `.sdfg` stays valid only while the two agree, so do
+not edit the copy and do not loosen the test. What the faster generator does is safe for these reasons:
+
+- **An edge is left unsolved only when it cannot change anything** (`MultiDistanceSampler.AddEdge`): its box is strictly
+  farther than what every channel it colours already has. An equal distance is still asked, because the Dot tiebreak and
+  then the edge's place in the contour settle it. Its endpoint perpendiculars are still offered.
+- **A texel starts from the last one's distances plus one step** (`ChannelReach`), which a distance cannot outgrow.
+  It is a hint, not a proof: a channel that ends up farther than it was given (`MissedReach`)
+  has the contour sampled again without one.
+- **A curve's fixed terms are worked out once**, grouped as the solve grouped them: `(3 * t) * ab` and
+  `t * (3 * ab)` can differ in the last bit.
+
+Measure a change with `--mtsdf` (`MtsdfDiagnostic`: CPU time of this generator and the frozen one, and the glyphs
+whose bytes differ, which must be 0), and run it with a count of some hundreds before a release. Asking the last
+texel's nearest edges first was tried and dropped: the reach already does that work (1 point fewer edges solved, no
+CPU time).
+
 ## A tinted glyph is judged by every emoji, not by one, nor by their average (3.4, 3.5)
 
 `GlyphTint` places each pixel of a colour glyph between two colours by how bright it is within the glyph, inside three limits
