@@ -25,12 +25,39 @@ internal abstract class EdgeSegment
     public Vector2D DirA, DirB;
     public Vector2D BisectorA, BisectorB;
 
+    // The box of ExtendBounds, and the size of the numbers it was made from, for DistanceLowerBound.
+    private double _boxLeft, _boxBottom, _boxRight, _boxTop;
+    private double _boxScale;
+
+    // How much of a coordinate's size the lower bound gives up for the rounding of the computed distances, which is
+    // of the order of 1e-16 of it.
+    private const double BoundMargin = 1e-9;
+
+    /// <summary>
+    /// A distance that <see cref="SignedDistanceTo"/> from <paramref name="p"/> cannot be under: the distance to the
+    /// segment's box, less a margin for rounding. NaN where a coordinate is, so a caller compares it in a way that
+    /// NaN fails and asks the edge. Needs <see cref="CacheEndpointGeometry"/>.
+    /// </summary>
+    public double DistanceLowerBound(Vector2D p)
+    {
+        var dx = Math.Max(Math.Max(_boxLeft - p.X, p.X - _boxRight), 0);
+        var dy = Math.Max(Math.Max(_boxBottom - p.Y, p.Y - _boxTop), 0);
+        return Math.Sqrt(dx * dx + dy * dy) - BoundMargin * (_boxScale + Math.Abs(p.X) + Math.Abs(p.Y));
+    }
+
     public void CacheEndpointGeometry()
     {
         PA = Point(0);
         PB = Point(1);
         DirA = Direction(0).Normalize(allowZero: true);
         DirB = Direction(1).Normalize(allowZero: true);
+
+        double left = double.MaxValue, bottom = double.MaxValue, right = double.MinValue, top = double.MinValue;
+        ExtendBounds(ref left, ref bottom, ref right, ref top);
+        (_boxLeft, _boxBottom, _boxRight, _boxTop) = (left, bottom, right, top);
+        // ExtendBounds passes over a NaN, so the endpoints are in the sum for one to reach the bound.
+        _boxScale = Math.Abs(left) + Math.Abs(bottom) + Math.Abs(right) + Math.Abs(top)
+            + Math.Abs(PA.X) + Math.Abs(PA.Y) + Math.Abs(PB.X) + Math.Abs(PB.Y);
     }
 
     public void CacheBisectors(EdgeSegment prev, EdgeSegment next)

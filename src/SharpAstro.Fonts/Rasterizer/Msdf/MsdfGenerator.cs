@@ -38,8 +38,7 @@ internal static class MsdfGenerator
         var windings = ComputeWindings(shape);
         CacheEdgeGeometry(shape);
 
-        for (var py = 0; py < height; py++)
-            GenerateRow(shape, windings, pixels, width, py, invRange, projection);
+        SampleField(shape, windings, pixels, width, height, invRange, projection);
 
         // Both corrections ask the exact fill at the same texel centres, so it is worked out once.
         var fill = ArrayPool<bool>.Shared.Rent(width * height);
@@ -79,7 +78,7 @@ internal static class MsdfGenerator
         }
     }
 
-    /// <summary>Fill the per-edge hoisted constants (endpoints, tangents, bisectors) the sampler reads per texel.</summary>
+    /// <summary>Fill the per-edge hoisted constants (endpoints, tangents, bisectors, box) the sampler reads per texel.</summary>
     private static void CacheEdgeGeometry(Shape shape)
     {
         foreach (var contour in shape.Contours)
@@ -108,37 +107,69 @@ internal static class MsdfGenerator
         return windings;
     }
 
-    private static void GenerateRow(
-        Shape shape, int[] windings, float[] pixels, int width, int py, double invRange, CellProjection projection)
+    // Sample every texel. Each contour starts a texel with what it found at the one to the left, or above in the first
+    // column, a step farther: enough to leave out most edges from the first one on.
+    private static void SampleField(
+        Shape shape, int[] windings, float[] pixels, int width, int height, double invRange, CellProjection projection)
     {
-        var samplers = new MultiDistanceSampler[shape.Contours.Count];
-        var rowBase = py * width * 4;
-        for (var px = 0; px < width; px++)
+        var n = shape.Contours.Count;
+        var samplers = new MultiDistanceSampler[n];
+        // A little over one step, so that rounding does not send a texel round again where the distance grows by
+        // exactly a step, as it does away from a straight edge.
+        var step = projection.UnitsPerTexel * (1 + 1e-6);
+
+        var reaches = ArrayPool<ChannelReach>.Shared.Rent(n);
+        var firstColumn = ArrayPool<ChannelReach>.Shared.Rent(n);
+        try
         {
-            var p = projection.Project(px, py);
-            var value = Combine(shape, windings, samplers, p, invRange);
-            var o = rowBase + px * 4;
-            pixels[o] = value.R;
-            pixels[o + 1] = value.G;
-            pixels[o + 2] = value.B;
-            pixels[o + 3] = value.A;
+            firstColumn.AsSpan(0, n).Fill(ChannelReach.Unknown);
+            for (var py = 0; py < height; py++)
+            {
+                firstColumn.AsSpan(0, n).CopyTo(reaches);
+                for (var px = 0; px < width; px++)
+                {
+                    var p = projection.Project(px, py);
+                    for (var i = 0; i < n; i++)
+                    {
+                        samplers[i] = SampleContour(shape.Contours[i], p, reaches[i]);
+                        if (samplers[i].MissedReach)
+                            samplers[i] = SampleContour(shape.Contours[i], p, ChannelReach.Unknown);
+                        reaches[i] = samplers[i].ReachAt(step);
+                    }
+
+                    if (px == 0)
+                        reaches.AsSpan(0, n).CopyTo(firstColumn);
+
+                    var value = Combine(windings, samplers, p, invRange);
+                    var o = (py * width + px) * 4;
+                    pixels[o] = value.R;
+                    pixels[o + 1] = value.G;
+                    pixels[o + 2] = value.B;
+                    pixels[o + 3] = value.A;
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<ChannelReach>.Shared.Return(reaches);
+            ArrayPool<ChannelReach>.Shared.Return(firstColumn);
         }
     }
 
-    private static (float R, float G, float B, float A) Combine(
-        Shape shape, int[] windings, MultiDistanceSampler[] samplers, Vector2D p, double invRange)
+    private static MultiDistanceSampler SampleContour(Contour contour, Vector2D p, ChannelReach reach)
     {
-        var n = shape.Contours.Count;
-        for (var i = 0; i < n; i++)
-        {
-            var sampler = new MultiDistanceSampler();
-            var edges = shape.Contours[i].Edges;
-            var m = edges.Count;
-            for (var j = 0; j < m; j++)
-                sampler.AddEdge(edges[j], p);
-            samplers[i] = sampler;
-        }
+        var sampler = new MultiDistanceSampler(reach);
+        var edges = contour.Edges;
+        var m = edges.Count;
+        for (var j = 0; j < m; j++)
+            sampler.AddEdge(edges[j], p);
+        return sampler;
+    }
 
+    private static (float R, float G, float B, float A) Combine(
+        int[] windings, MultiDistanceSampler[] samplers, Vector2D p, double invRange)
+    {
+        var n = samplers.Length;
         if (n == 1)
             return samplers[0].Resolve(p, invRange);
 

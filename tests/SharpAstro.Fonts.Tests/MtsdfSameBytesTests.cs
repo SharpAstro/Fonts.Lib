@@ -208,6 +208,37 @@ public class MtsdfSameBytesTests
         }
     }
 
+    // The generator starts a texel from what it found next to it, and works a contour out again where the cubic search
+    // came out farther than that allows. Without the second time, these two outlines come out with other bytes.
+    [Theory]
+    [InlineData(64f, new[]
+    {
+        60, 302,
+        4, 870, 882, 118, 99, 845,
+        975, 308, 888, 154, 4, 631,
+    })]
+    [InlineData(64f, new[]
+    {
+        114, 198,
+        912, 763, 58, 91, 65, 643,
+        636, 367, 143, 260, 978, 880,
+        105, 332, 545, 734, 796, 164,
+    })]
+    public void CubicsThatAreWorkedOutTwice_HaveTheFrozenGeneratorsBytes(float size, int[] v)
+    {
+        Action<IGlyphSink> draw = s =>
+        {
+            s.MoveTo(v[0], v[1]);
+            for (var i = 2; i < v.Length; i += 6)
+                s.CubicTo(v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]);
+            s.Close();
+        };
+
+        ShouldBeSame(
+            Legacy.RasterizeAuto(draw, size, 1000), MsdfRasterizer.RasterizeAuto(draw, size, 1000),
+            $"cubics from ({v[0]}, {v[1]}) at {size} px");
+    }
+
     /// <summary>One to three contours of one to six lines, quadratics and cubics, in a square of one em (1000 units).</summary>
     private static Action<IGlyphSink> RandomOutline(Random random)
     {

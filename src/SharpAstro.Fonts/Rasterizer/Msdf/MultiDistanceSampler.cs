@@ -16,6 +16,9 @@ internal struct PerChannelSelector()
     private EdgeSegment? _nearEdge = null;
     private double _nearParam = 0;
 
+    /// <summary>How far the nearest edge so far is; <see cref="double.MaxValue"/> before there is one.</summary>
+    public readonly double TrueMagnitude => Math.Abs(_minTrue.Distance);
+
     public void AddTrueDistance(EdgeSegment edge, SignedDistance distance, double param)
     {
         if (SignedDistance.IsCloser(distance, _minTrue))
@@ -65,10 +68,20 @@ internal struct PerChannelSelector()
     }
 }
 
+/// <summary>How far each channel's nearest edge is expected to be at most.</summary>
+internal readonly record struct ChannelReach(double R, double G, double B)
+{
+    /// <summary>Nothing expected: every edge is asked until one has answered.</summary>
+    public static ChannelReach Unknown => new(double.MaxValue, double.MaxValue, double.MaxValue);
+}
+
 /// <summary>
 /// Accumulates the three colour channels (and a true-distance channel for MTSDF
 /// alpha) over a glyph's edges at one sample point, then reconstructs the four
 /// signed distances. Mirrors msdfgen's <c>MultiAndTrueDistanceSelector</c>.
+/// An edge whose box is farther than everything it could change is not solved. A sampler given a
+/// <see cref="ChannelReach"/> takes it as such a limit too, which is only good if <see cref="MissedReach"/> is false
+/// afterwards.
 /// </summary>
 internal struct MultiDistanceSampler()
 {
@@ -76,27 +89,58 @@ internal struct MultiDistanceSampler()
     private PerChannelSelector _g = new();
     private PerChannelSelector _b = new();
     private SignedDistance _trueDistance = SignedDistance.Infinite;
+    private readonly ChannelReach _reach = ChannelReach.Unknown;
+
+    public MultiDistanceSampler(ChannelReach reach) : this() => _reach = reach;
+
+    /// <summary>
+    /// A channel ended up farther than the reach it was given, so an edge may have been left out that was nearer: the
+    /// texel has to be sampled again without one. False proves the result the same as with every edge asked.
+    /// </summary>
+    public readonly bool MissedReach =>
+        _r.TrueMagnitude > _reach.R || _g.TrueMagnitude > _reach.G || _b.TrueMagnitude > _reach.B;
+
+    /// <summary>The reach to give the texel <paramref name="step"/> away: a distance grows by no more than that.</summary>
+    public readonly ChannelReach ReachAt(double step) =>
+        new(_r.TrueMagnitude + step, _g.TrueMagnitude + step, _b.TrueMagnitude + step);
 
     public void AddEdge(EdgeSegment edge, Vector2D p)
     {
+        // An edge strictly farther than what every channel it colours already has can win none of them, nor the true
+        // distance, which is no farther than any channel. An equal distance is asked, since the Dot tiebreak settles
+        // it, and a NaN bound fails the comparison and asks too.
+        var lowerBound = edge.DistanceLowerBound(p);
+        var skipped = lowerBound > Farthest(edge.Color);
+
         // Guarded devirtualization: the edge leaves are sealed, so testing the concrete type
         // binds SignedDistanceTo to a direct call the compiler can inline. Under NativeAOT
         // (no dynamic PGO to speculate the receiver) this is the only way the per-texel distance
         // call — the hot loop's dominant cost — devirtualizes at all.
         SignedDistance distance;
-        double param;
-        if (edge is LinearSegment ls) distance = ls.SignedDistanceTo(p, out param);
-        else if (edge is QuadraticSegment qs) distance = qs.SignedDistanceTo(p, out param);
-        else distance = ((CubicSegment)edge).SignedDistanceTo(p, out param);
+        if (skipped)
+        {
+            // A skipped edge still offers its endpoint perpendiculars below, which are taken only where they are
+            // nearer than the edge itself. The bound stands in for its distance. A perpendicular at or above the
+            // bound cannot win anyway: it is larger than the channel's true distance, and PerChannelSelector.Compute
+            // then takes the smaller.
+            distance = new SignedDistance(lowerBound, 0);
+        }
+        else
+        {
+            double param;
+            if (edge is LinearSegment ls) distance = ls.SignedDistanceTo(p, out param);
+            else if (edge is QuadraticSegment qs) distance = qs.SignedDistanceTo(p, out param);
+            else distance = ((CubicSegment)edge).SignedDistanceTo(p, out param);
 
-        if ((edge.Color & EdgeColor.Red) != 0)
-            _r.AddTrueDistance(edge, distance, param);
-        if ((edge.Color & EdgeColor.Green) != 0)
-            _g.AddTrueDistance(edge, distance, param);
-        if ((edge.Color & EdgeColor.Blue) != 0)
-            _b.AddTrueDistance(edge, distance, param);
-        if (SignedDistance.IsCloser(distance, _trueDistance))
-            _trueDistance = distance;
+            if ((edge.Color & EdgeColor.Red) != 0)
+                _r.AddTrueDistance(edge, distance, param);
+            if ((edge.Color & EdgeColor.Green) != 0)
+                _g.AddTrueDistance(edge, distance, param);
+            if ((edge.Color & EdgeColor.Blue) != 0)
+                _b.AddTrueDistance(edge, distance, param);
+            if (SignedDistance.IsCloser(distance, _trueDistance))
+                _trueDistance = distance;
+        }
 
         var ap = p - edge.PA;
         var bp = p - edge.PB;
@@ -150,6 +194,23 @@ internal struct MultiDistanceSampler()
         _b.Merge(other._b);
         if (SignedDistance.IsCloser(other._trueDistance, _trueDistance))
             _trueDistance = other._trueDistance;
+    }
+
+    // The farthest an edge of this colour may be and still change something. A channel no edge has coloured yet is
+    // infinitely far, unless a reach was given; an edge with no channel at all can only change the true distance.
+    private readonly double Farthest(EdgeColor color)
+    {
+        if ((color & EdgeColor.White) == 0)
+            return Math.Abs(_trueDistance.Distance);
+
+        var farthest = 0.0;
+        if ((color & EdgeColor.Red) != 0)
+            farthest = Math.Max(farthest, Math.Min(_r.TrueMagnitude, _reach.R));
+        if ((color & EdgeColor.Green) != 0)
+            farthest = Math.Max(farthest, Math.Min(_g.TrueMagnitude, _reach.G));
+        if ((color & EdgeColor.Blue) != 0)
+            farthest = Math.Max(farthest, Math.Min(_b.TrueMagnitude, _reach.B));
+        return farthest;
     }
 
     private void AddPerp(EdgeColor color, double pd)
