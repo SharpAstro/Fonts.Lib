@@ -9,10 +9,12 @@ internal sealed class QuadraticSegment : EdgeSegment
 
     // What SignedDistanceTo needs that does not depend on the point asking, worked out once: it is asked at every
     // texel. Each is the expression the solve would evaluate, on the same operands, so the distances keep their bits.
-    private readonly Vector2D _ab, _br;
-    private readonly double _a, _b, _twoAbAb;
-    private readonly Vector2D _startTangent, _endTangent, _startUnit, _endUnit;
-    private readonly double _startDot, _endDot;
+    // Filled by the first distance asked, so an outline that is only measured does not pay for them.
+    private bool _hasTerms;
+    private Vector2D _ab, _br;
+    private double _a, _b, _twoAbAb;
+    private Vector2D _startTangent, _endTangent, _startUnit, _endUnit;
+    private double _startDot, _endDot;
 
     public QuadraticSegment(Vector2D p0, Vector2D p1, Vector2D p2)
     {
@@ -23,7 +25,11 @@ internal sealed class QuadraticSegment : EdgeSegment
         _p0 = p0;
         _p1 = p1;
         _p2 = p2;
+    }
 
+    private void WorkOutTerms()
+    {
+        _hasTerms = true;
         _ab = _p1 - _p0;
         _br = _p2 - _p1 - _ab;
         _a = Vector2D.Dot(_br, _br);
@@ -50,6 +56,9 @@ internal sealed class QuadraticSegment : EdgeSegment
 
     public override SignedDistance SignedDistanceTo(Vector2D origin, out double param)
     {
+        if (!_hasTerms)
+            WorkOutTerms();
+
         var qa = _p0 - origin;
         var ab = _ab;
         var br = _br;
