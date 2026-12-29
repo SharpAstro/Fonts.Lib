@@ -90,6 +90,16 @@ public class MtsdfSameBytesTests
     // of texel centres is at every half: y = 2.5, 8.5 and so on are exactly on one.
     private static readonly (string Name, Action<IGlyphSink> Draw)[] HandMade =
     [
+        // A reversed curve works out its extremum with other last bits, and this one's lies on a whole pixel: the
+        // bitmap is 18x74, and 18x73 if its bounds are taken before the outline is wound like TrueType's.
+        ("an outline wound counter-clockwise, a curve's extremum on a whole pixel", s =>
+        {
+            s.MoveTo(2, 52);
+            s.CubicTo(5, 0, 9, -13, 12, 13);
+            s.LineTo(12, 65);
+            s.LineTo(2, 65);
+            s.Close();
+        }),
         ("two squares overlapping, wound the same way", s =>
         {
             Clockwise(s, 1, 1, 10, 10);
