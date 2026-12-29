@@ -43,10 +43,6 @@ public static class MsdfRasterizer
         if (!TryPlace(drawTo, pixelsPerEm, unitsPerEm, spread, out var shape, out var extent))
             return MtsdfBitmap.Empty;
 
-        // Before colouring and before any distance: the combiner reads contour windings as TrueType's. Not part of
-        // TryPlace, because which way a contour runs does not move the bitmap and finding out asks every edge.
-        shape.OrientLikeTrueType();
-
         EdgeColoring.ColorSimple(shape);
 
         // Texel (px, py) centre → pixel-scaled y-up point. Distances therefore come out in pixels; a range of
@@ -86,7 +82,7 @@ public static class MsdfRasterizer
         => TryPlace(drawTo, pixelsPerEm, unitsPerEm, spread, out _, out var extent) ? extent : default;
 
     /// <summary>
-    /// The outline as edge segments, wound as the font has it, and the bitmap its field takes. The one
+    /// The outline as edge segments, wound the way the generator expects, and the bitmap its field takes. The one
     /// place that works out how big a glyph's bitmap is and where it goes, so a measure cannot differ from the
     /// bitmap. False when there is nothing to draw.
     /// </summary>
@@ -112,6 +108,11 @@ public static class MsdfRasterizer
         var outline = builder.Finish();
         if (outline.IsEmpty)
             return false;
+
+        // Before colouring and before any distance: the combiner reads contour windings as TrueType's. Before the
+        // bounds too: a reversed curve works out its extremum with other last bits, and where that lies on a whole
+        // pixel the bitmap is a pixel larger or smaller.
+        outline.OrientLikeTrueType();
 
         var bounds = outline.ComputeBounds();
         if (!bounds.IsValid)

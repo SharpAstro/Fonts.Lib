@@ -9,7 +9,7 @@ internal sealed class QuadraticSegment : EdgeSegment
 
     // What SignedDistanceTo needs that does not depend on the point asking, worked out once: it is asked at every
     // texel. Each is the expression the solve would evaluate, on the same operands, so the distances keep their bits.
-    // Filled by the first distance asked, so an outline that is only measured does not pay for them.
+    // Filled by the first distance asked, so an edge that is reversed, and so built anew, pays for them only once asked.
     private bool _hasTerms;
     private Vector2D _ab, _br;
     private double _a, _b, _twoAbAb;

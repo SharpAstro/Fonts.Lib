@@ -20,7 +20,7 @@ internal sealed class CubicSegment : EdgeSegment
     // What SignedDistanceTo needs that does not depend on the point asking, worked out once: it is asked at every
     // texel. Each is the expression the search would evaluate, on the same operands and grouped the same way, so the
     // distances keep their bits: (3 * t) * ab is not always t * (3 * ab).
-    // Filled by the first distance asked, so an outline that is only measured does not pay for them.
+    // Filled by the first distance asked, so an edge that is reversed, and so built anew, pays for them only once asked.
     private bool _hasTerms;
     private Vector2D _ab, _br, _as, _threeAb, _sixBr;
     private Vector2D _startTangent, _endTangent, _startUnit, _endUnit;
