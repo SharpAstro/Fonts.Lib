@@ -10,7 +10,7 @@ dotnet add package SharpAstro.Fonts.Shaping   # OpenType text shaping over it
 
 [SharpAstro.Fonts.Shaping](https://www.nuget.org/packages/SharpAstro.Fonts.Shaping) has its own page.
 
-**[Try it in your browser →](https://sharpastro.github.io/Fonts.Lib/)** — the same
+**[Try it in your browser →](https://sharpastro.app/Fonts.Lib/)** — the same
 font file, string and pixel size rendered by this library (compiled to WebAssembly)
 and by your browser, one above the other. Source: `src/SharpAstro.Fonts.Web`.
 

@@ -8,7 +8,7 @@ with the twist that **every preview renders twice, side by side: the browser's r
 `@font-face` on the left, ours on the right, from the same bytes.** Plus a drop-target that loads
 any font the visitor has and shows what is inside it.
 
-Deploy target: `https://sharpastro.github.io/Fonts.Lib/`.
+Deploy target: `https://sharpastro.app/Fonts.Lib/`.
 
 Mirrors the pattern already shipped in the sibling `tianwen` repo
 (`tianwen/.github/workflows/pages.yml`, `src/TianWen.UI.Web`, `docs/plans/web-showcase.md`) —

@@ -1,6 +1,6 @@
 name: pages
 
-# Deploy the SharpAstro.Fonts.Web comparison demo to https://sharpastro.github.io/Fonts.Lib/.
+# Deploy the SharpAstro.Fonts.Web comparison demo to https://sharpastro.app/Fonts.Lib/.
 #
 # The demo renders a string with this library beside the browser's own rendering of the same font
 # file, which is how two of the defects in PR #21 were noticed at all. It is a fully static site:
