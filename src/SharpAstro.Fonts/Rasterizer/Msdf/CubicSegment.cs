@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace SharpAstro.Fonts.Rasterizer.Msdf;
 
 /// <summary>
@@ -5,15 +7,61 @@ namespace SharpAstro.Fonts.Rasterizer.Msdf;
 /// fonts). The closest point has no closed form, so the signed distance uses
 /// msdfgen's Newton-refined multi-start search.
 /// </summary>
-internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector2D p3) : EdgeSegment
+internal sealed class CubicSegment : EdgeSegment
 {
     private const int SearchStarts = 4;
     private const int SearchSteps = 4;
 
-    private readonly Vector2D _p0 = p0;
-    private readonly Vector2D _p1 = p1;
-    private readonly Vector2D _p2 = p2;
-    private readonly Vector2D _p3 = p3;
+    private readonly Vector2D _p0;
+    private readonly Vector2D _p1;
+    private readonly Vector2D _p2;
+    private readonly Vector2D _p3;
+
+    // What SignedDistanceTo needs that does not depend on the point asking, worked out once: it is asked at every
+    // texel. Each is the expression the search would evaluate, on the same operands and grouped the same way, so the
+    // distances keep their bits: (3 * t) * ab is not always t * (3 * ab).
+    private readonly Vector2D _ab, _br, _as, _threeAb, _sixBr;
+    private readonly Vector2D _startTangent, _endTangent, _startUnit, _endUnit;
+    private readonly double _startDot, _endDot;
+    private Starts _starts;
+
+    public CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector2D p3)
+    {
+        _p0 = p0;
+        _p1 = p1;
+        _p2 = p2;
+        _p3 = p3;
+
+        _ab = _p1 - _p0;
+        _br = _p2 - _p1 - _ab;
+        _as = (_p3 - _p2) - (_p2 - _p1) - _br;
+        _threeAb = 3 * _ab;
+        _sixBr = 6 * _br;
+        _startTangent = Direction(0);
+        _endTangent = Direction(1);
+        _startUnit = _startTangent.Normalize();
+        _endUnit = _endTangent.Normalize();
+        _startDot = Vector2D.Dot(_startTangent, _startTangent);
+        _endDot = Vector2D.Dot(_endTangent, _endTangent);
+
+        // The terms of the point and the derivatives where each search starts, which its first step uses.
+        for (var i = 0; i <= SearchStarts; i++)
+        {
+            var t = (double)i / SearchStarts;
+            var d1 = _threeAb + 6 * t * _br + 3 * t * t * _as;
+            _starts[i] = new Start(
+                3 * t * _ab, 3 * t * t * _br, t * t * t * _as, d1, _sixBr + 6 * t * _as, Vector2D.Dot(d1, d1));
+        }
+    }
+
+    private readonly record struct Start(
+        Vector2D First, Vector2D Second, Vector2D Third, Vector2D D1, Vector2D D2, double D1Squared);
+
+    [InlineArray(SearchStarts + 1)]
+    private struct Starts
+    {
+        private Start _element;
+    }
 
     public override Vector2D Point(double t)
     {
@@ -39,35 +87,39 @@ internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector
     public override SignedDistance SignedDistanceTo(Vector2D origin, out double param)
     {
         var qa = _p0 - origin;
-        var ab = _p1 - _p0;
-        var br = _p2 - _p1 - ab;
-        var as_ = (_p3 - _p2) - (_p2 - _p1) - br;
+        var ab = _ab;
+        var br = _br;
+        var as_ = _as;
 
-        var epDir = Direction(0);
+        var epDir = _startTangent;
         var minDistance = Vector2D.NonZeroSign(Vector2D.Cross(epDir, qa)) * qa.Length;
-        param = -Vector2D.Dot(qa, epDir) / Vector2D.Dot(epDir, epDir);
+        param = -Vector2D.Dot(qa, epDir) / _startDot;
         {
-            epDir = Direction(1);
+            epDir = _endTangent;
             var distance = (_p3 - origin).Length;
             if (distance < Math.Abs(minDistance))
             {
                 minDistance = Vector2D.NonZeroSign(Vector2D.Cross(epDir, _p3 - origin)) * distance;
-                param = 1 + Vector2D.Dot(origin - _p3, epDir) / Vector2D.Dot(epDir, epDir);
+                param = 1 + Vector2D.Dot(origin - _p3, epDir) / _endDot;
             }
         }
 
         for (var i = 0; i <= SearchStarts; i++)
         {
+            ref readonly var start = ref _starts[i];
             var t = (double)i / SearchStarts;
-            var qe = qa + 3 * t * ab + 3 * t * t * br + t * t * t * as_;
-            for (var step = 0; step < SearchSteps; step++)
+            var qe = qa + start.First + start.Second + start.Third;
+
+            // The first step, from derivatives worked out once.
+            t -= Vector2D.Dot(qe, start.D1) / (start.D1Squared + Vector2D.Dot(qe, start.D2));
+            for (var step = 1; !(t <= 0 || t >= 1); step++)
             {
-                var d1 = 3 * ab + 6 * t * br + 3 * t * t * as_;
-                var d2 = 6 * br + 6 * t * as_;
-                t -= Vector2D.Dot(qe, d1) / (Vector2D.Dot(d1, d1) + Vector2D.Dot(qe, d2));
-                if (t <= 0 || t >= 1)
-                    break;
                 qe = qa + 3 * t * ab + 3 * t * t * br + t * t * t * as_;
+                if (step == SearchSteps)
+                    break;
+                var d1 = _threeAb + 6 * t * br + 3 * t * t * as_;
+                var d2 = _sixBr + 6 * t * as_;
+                t -= Vector2D.Dot(qe, d1) / (Vector2D.Dot(d1, d1) + Vector2D.Dot(qe, d2));
             }
 
             if (t > 0 && t < 1)
@@ -75,7 +127,7 @@ internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector
                 var distance = qe.Length;
                 if (distance < Math.Abs(minDistance))
                 {
-                    var d1 = 3 * ab + 6 * t * br + 3 * t * t * as_;
+                    var d1 = _threeAb + 6 * t * br + 3 * t * t * as_;
                     minDistance = Vector2D.NonZeroSign(Vector2D.Cross(d1, qe)) * distance;
                     param = t;
                 }
@@ -85,8 +137,8 @@ internal sealed class CubicSegment(Vector2D p0, Vector2D p1, Vector2D p2, Vector
         if (param >= 0 && param <= 1)
             return new SignedDistance(minDistance, 0);
         if (param < 0.5)
-            return new SignedDistance(minDistance, Math.Abs(Vector2D.Dot(Direction(0).Normalize(), qa.Normalize())));
-        return new SignedDistance(minDistance, Math.Abs(Vector2D.Dot(Direction(1).Normalize(), (_p3 - origin).Normalize())));
+            return new SignedDistance(minDistance, Math.Abs(Vector2D.Dot(_startUnit, qa.Normalize())));
+        return new SignedDistance(minDistance, Math.Abs(Vector2D.Dot(_endUnit, (_p3 - origin).Normalize())));
     }
 
     public override void SplitInThirds(out EdgeSegment a, out EdgeSegment b, out EdgeSegment c)
