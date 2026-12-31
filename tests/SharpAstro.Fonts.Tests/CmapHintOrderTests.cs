@@ -94,6 +94,22 @@ public class CmapHintOrderTests
             .ShouldBe(2u);
     }
 
+    [Theory]
+    [InlineData(GlyphMapHint.EmbeddedSubset)]
+    [InlineData(GlyphMapHint.Unicode)]
+    [InlineData(GlyphMapHint.Auto)]
+    public void NoCodepoint_IsNotAskedForAsU0000(GlyphMapHint hint)
+    {
+        // 0 for the codepoint says that only the code is known. This font has a glyph for U+0000 too, which draws nothing.
+        ushort[] unicode = new ushort[0xB8];
+        (unicode[0], unicode[0xB7]) = (1, 120);
+        var cmap = Build((3, 1, firstCode: 0, gids: unicode),
+                         (3, 0, firstCode: 0xF0B7, gids: [120]));
+
+        cmap.GetGlyphIdHinted(codepoint: 0, charCode: 0xB7, hint, NumGlyphs).ShouldBe(120u);
+        cmap.GetGlyphIdHinted(codepoint: 0, charCode: 0, hint, NumGlyphs).ShouldBe(0u);
+    }
+
     /// <summary>
     /// A cmap table holding one format-6 ("trimmed mapping") subtable per entry. Format 6 rather
     /// than format 0 so a subtable can be keyed above U+00FF, which the (3,0) PUA convention needs.

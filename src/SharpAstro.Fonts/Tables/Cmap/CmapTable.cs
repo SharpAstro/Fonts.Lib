@@ -87,7 +87,8 @@ public sealed class CmapTable
     /// <summary>
     /// Look up a glyph id using the strategy described by
     /// <paramref name="hint"/>. <paramref name="codepoint"/> is the natural
-    /// Unicode codepoint, <paramref name="charCode"/> is the PDF byte/CID
+    /// Unicode codepoint, or 0 where only the code is known (a PDF's symbolic
+    /// font), <paramref name="charCode"/> is the PDF byte/CID
     /// (often equal to <paramref name="codepoint"/> for plain text).
     /// Returns 0 if no strategy yields a glyph.
     /// </summary>
@@ -102,6 +103,10 @@ public sealed class CmapTable
         // the fallback and the glyph renders as .notdef.
         bool InRange(uint gid) => gid != 0 && gid < numGlyphs;
 
+        // No codepoint is not U+0000. A font may well have a glyph for that, an empty one (.null, in Windows' Symbol
+        // among others), and looked up it hid the glyph the code stands for: a document's bullets were not there.
+        uint ByCodepoint(CmapSubtable? table) => codepoint == 0 || table is null ? 0u : table.GetGlyphId(codepoint);
+
         switch (hint)
         {
             case GlyphMapHint.CharCodeIsGID:
@@ -115,7 +120,7 @@ public sealed class CmapTable
                 // 0xD7's glyph). These subset fonts have no real Unicode cmap, so we drop straight to
                 // the char-code paths below, which map the PDF code through the embedded cmap.
                 var unicode = GenuineUnicodeSubtable();
-                var gid = unicode?.GetGlyphId(codepoint) ?? 0u;
+                var gid = ByCodepoint(unicode);
                 if (InRange(gid)) return gid;
                 if (charCode > 0)
                 {
@@ -156,7 +161,7 @@ public sealed class CmapTable
             case GlyphMapHint.Unicode:
             {
                 var unicode = PreferredUnicodeSubtable();
-                var gid = unicode?.GetGlyphId(codepoint) ?? 0u;
+                var gid = ByCodepoint(unicode);
                 if (InRange(gid)) return gid;
                 if (charCode > 0 && unicode is not null)
                     gid = unicode.GetGlyphId(charCode);
@@ -167,7 +172,7 @@ public sealed class CmapTable
             default:
             {
                 var unicode = PreferredUnicodeSubtable();
-                var gid = unicode?.GetGlyphId(codepoint) ?? 0u;
+                var gid = ByCodepoint(unicode);
                 if (InRange(gid)) return gid;
                 if (charCode == 0) return 0u;
                 var symbol = Find(3, 0);
