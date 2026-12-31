@@ -7,7 +7,7 @@ namespace SharpAstro.Fonts.Tables.Glyf;
 /// <summary>
 /// Lazy view over the 'glyf' table. Holds only the raw byte slice + a
 /// reference to the parsed 'loca' offsets — outlines are decoded on demand
-/// in <see cref="LoadGlyph"/>.
+/// in <see cref="LoadGlyph(uint)"/>.
 ///
 /// Thread-safe: all state is immutable; parsing allocates per-call.
 /// </summary>
@@ -26,14 +26,9 @@ public sealed class GlyfTable
     /// Decode an outline. Returns <see cref="Outline.Empty"/> for glyphs with
     /// zero length in 'loca' (e.g. space).
     /// </summary>
-    public Outline LoadGlyph(uint glyphId)
-    {
-        var len = _loca.GetLength(glyphId);
-        if (len == 0) return Outline.Empty;
-
-        var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
-        return DecodeGlyph(span, null);
-    }
+    /// <exception cref="InvalidDataException">The glyph is a composite that is part of itself, or of more parts or
+    /// points than a glyph can have.</exception>
+    public Outline LoadGlyph(uint glyphId) => LoadGlyph(glyphId, null, null);
 
     /// <summary>
     /// Decode an outline applying per-component offset variation deltas when
@@ -43,13 +38,17 @@ public sealed class GlyfTable
     /// arg1/arg2 translation values before assembling the composite outline.
     /// </summary>
     public Outline LoadGlyphWithVariation(uint glyphId,
-        (float Dx, float Dy)[]? componentOffsetDeltas)
+        (float Dx, float Dy)[]? componentOffsetDeltas) => LoadGlyph(glyphId, componentOffsetDeltas, null);
+
+    /// <param name="parts">What has been loaded so far for the composite that this glyph is a part of, and null for a
+    /// glyph asked for by itself.</param>
+    internal Outline LoadGlyph(uint glyphId, (float Dx, float Dy)[]? componentOffsetDeltas, GlyphParts? parts)
     {
         var len = _loca.GetLength(glyphId);
         if (len == 0) return Outline.Empty;
 
         var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
-        return DecodeGlyph(span, componentOffsetDeltas);
+        return DecodeGlyph(span, componentOffsetDeltas, parts);
     }
 
     /// <summary>
@@ -106,7 +105,7 @@ public sealed class GlyfTable
     }
 
     private Outline DecodeGlyph(ReadOnlySpan<byte> span,
-        (float Dx, float Dy)[]? componentOffsetDeltas)
+        (float Dx, float Dy)[]? componentOffsetDeltas, GlyphParts? parts)
     {
         var r = new BigEndianReader(span);
         var numContours = r.ReadInt16();
@@ -117,9 +116,13 @@ public sealed class GlyfTable
         var bounds = (xMin, yMin, xMax, yMax);
 
         if (numContours >= 0)
-            return SimpleGlyphParser.Parse(ref r, numContours, bounds);
+        {
+            var outline = SimpleGlyphParser.Parse(ref r, numContours, bounds);
+            parts?.CountPoints(outline.PointCount);
+            return outline;
+        }
 
         // Composite glyph: -1. Pass component offset deltas for gvar variation.
-        return CompositeGlyphParser.Parse(ref r, bounds, LoadGlyph, componentOffsetDeltas);
+        return CompositeGlyphParser.Parse(ref r, bounds, parts ?? new GlyphParts(this), componentOffsetDeltas);
     }
 }

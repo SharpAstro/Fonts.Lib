@@ -10,9 +10,8 @@ namespace SharpAstro.Fonts.Outlines;
 ///
 /// Spec: https://learn.microsoft.com/typography/opentype/spec/glyf#composite-glyph-table
 ///
-/// Stateless — safe to call from any thread provided the <see cref="GlyphLoader"/>
-/// is itself thread-safe (it should be: it's just a closure over loca + glyf
-/// span access).
+/// Stateless — safe to call from any thread: what is counted while a glyph is put together is in the
+/// <see cref="GlyphParts"/> of that one glyph.
 /// </summary>
 internal static class CompositeGlyphParser
 {
@@ -30,8 +29,6 @@ internal static class CompositeGlyphParser
     private const ushort ScaledComponentOffset      = 0x0800;
     private const ushort UnscaledComponentOffset    = 0x1000;
 
-    public delegate Outline GlyphLoader(uint glyphId);
-
     /// <param name="componentOffsetDeltas">
     /// Per-component (dx, dy) variation deltas from gvar. When non-null, element
     /// [i] is added to the i-th component's XY translation offsets before
@@ -40,7 +37,7 @@ internal static class CompositeGlyphParser
     /// </param>
     public static Outline Parse(ref BigEndianReader r,
         (short xMin, short yMin, short xMax, short yMax) bounds,
-        GlyphLoader loader,
+        GlyphParts parts,
         (float Dx, float Dy)[]? componentOffsetDeltas = null)
     {
         var allX = new List<short>(64);
@@ -87,7 +84,7 @@ internal static class CompositeGlyphParser
 
             // Recursively load the referenced sub-glyph (already a fully
             // resolved Outline if it was composite itself).
-            var sub = loader((uint)glyphIndex);
+            var sub = parts.Load(glyphIndex);
             if (sub.IsEmpty) { componentIndex++; continue; }
 
             var basePointIndex = allX.Count;

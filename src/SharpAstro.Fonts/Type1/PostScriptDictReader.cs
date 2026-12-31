@@ -102,11 +102,8 @@ internal sealed class PostScriptDictReader
             var dup = IndexOfFrom("dup ", span);
             if (dup < 0 || dup >= endMarker) break;
             var p = dup + 4;
-            // Read int idx
-            var sb = new StringBuilder(4);
-            while (p < endMarker && _data[p] is >= (byte)'0' and <= (byte)'9') sb.Append((char)_data[p++]);
-            if (sb.Length == 0) { span = dup + 4; continue; }
-            var idx = int.Parse(sb.ToString(), CultureInfo.InvariantCulture);
+            var idx = ReadNumber(ref p);
+            if (idx < 0) { span = dup + 4; continue; }
             SkipWhitespace(ref p);
             if (p >= endMarker || _data[p] != '/') { span = p; continue; }
             p++;
@@ -116,17 +113,18 @@ internal sealed class PostScriptDictReader
         }
     }
 
+    private const int MaxSubrs = ushort.MaxValue;
+
     private void ScanSubrs()
     {
         var pos = IndexOf("/Subrs");
         if (pos < 0) return;
         pos += "/Subrs".Length;
         SkipWhitespace(ref pos);
-        // Read count
-        var sb = new StringBuilder(8);
-        while (pos < _data.Length && _data[pos] is >= (byte)'0' and <= (byte)'9') sb.Append((char)_data[pos++]);
-        if (sb.Length == 0) return;
-        var count = int.Parse(sb.ToString(), CultureInfo.InvariantCulture);
+        // Subsets keep the count of the whole font, so there can be fewer than stated, and a damaged font can state any
+        // number: no array is made for more than the largest fonts have many times over.
+        var count = Math.Min(ReadNumber(ref pos), MaxSubrs);
+        if (count < 0) return;
         Subrs = new byte[count][];
 
         // Each entry: "dup IDX SIZE -| <SIZE bytes> |- NP" or "dup IDX SIZE RD <data> NP"
@@ -136,21 +134,17 @@ internal sealed class PostScriptDictReader
             var dup = IndexOfFrom("dup ", p);
             if (dup < 0) break;
             p = dup + 4;
-            var idxSb = new StringBuilder(4);
-            while (p < _data.Length && _data[p] is >= (byte)'0' and <= (byte)'9') idxSb.Append((char)_data[p++]);
-            if (idxSb.Length == 0) break;
-            var idx = int.Parse(idxSb.ToString(), CultureInfo.InvariantCulture);
+            var idx = ReadNumber(ref p);
+            if (idx < 0) break;
             SkipWhitespace(ref p);
-            var sizeSb = new StringBuilder(8);
-            while (p < _data.Length && _data[p] is >= (byte)'0' and <= (byte)'9') sizeSb.Append((char)_data[p++]);
-            if (sizeSb.Length == 0) break;
-            var size = int.Parse(sizeSb.ToString(), CultureInfo.InvariantCulture);
+            var size = ReadNumber(ref p);
+            if (size < 0) break;
             // Skip token (RD or -|) then exactly one space then `size` bytes.
             SkipWhitespace(ref p);
             // The RD operator name varies; advance past one token then one space.
             while (p < _data.Length && _data[p] != ' ' && _data[p] != '\t' && _data[p] != '\r' && _data[p] != '\n') p++;
             if (p < _data.Length) p++; // single space separator
-            if (p + size > _data.Length) break;
+            if (size > _data.Length - p) break;
             var bytes = new byte[size];
             Array.Copy(_data, p, bytes, 0, size);
             if ((uint)idx < (uint)Subrs.Length) Subrs[idx] = bytes;
@@ -177,15 +171,13 @@ internal sealed class PostScriptDictReader
             if (string.IsNullOrEmpty(name)) continue;
             SkipWhitespace(ref p);
             // Read size
-            var sb = new StringBuilder(8);
-            while (p < _data.Length && _data[p] is >= (byte)'0' and <= (byte)'9') sb.Append((char)_data[p++]);
-            if (sb.Length == 0) continue;
-            var size = int.Parse(sb.ToString(), CultureInfo.InvariantCulture);
+            var size = ReadNumber(ref p);
+            if (size < 0) continue;
             SkipWhitespace(ref p);
             // Skip RD / -| token then one space.
             while (p < _data.Length && _data[p] != ' ' && _data[p] != '\t' && _data[p] != '\r' && _data[p] != '\n') p++;
             if (p < _data.Length) p++;
-            if (p + size > _data.Length) break;
+            if (size > _data.Length - p) break;
             var bytes = new byte[size];
             Array.Copy(_data, p, bytes, 0, size);
             CharStrings[name] = bytes;
@@ -194,6 +186,16 @@ internal sealed class PostScriptDictReader
     }
 
     // ---- Helpers -----------------------------------------------------------
+
+    // The digits from p on as a number, and -1 where there are none. One that no int holds is the largest int, which is
+    // past the end of any font: it is as wrong as a smaller one that leads there, and no reason to give up the font.
+    private int ReadNumber(ref int p)
+    {
+        long value = -1;
+        for (; p < _data.Length && _data[p] is >= (byte)'0' and <= (byte)'9'; p++)
+            value = Math.Min((Math.Max(value, 0) * 10) + (_data[p] - '0'), int.MaxValue);
+        return (int)value;
+    }
 
     private int IndexOf(string token) => IndexOfFrom(token, 0);
 

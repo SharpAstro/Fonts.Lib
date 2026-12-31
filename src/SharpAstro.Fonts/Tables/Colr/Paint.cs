@@ -98,14 +98,17 @@ public readonly struct PaintRef
 
     private BigEndianReader Reader(int extraOffset) => new(Source.Span, Offset + extraOffset);
 
-    /// <summary>Read a paint sub-record offset (uint24, relative to <see cref="Source"/>).</summary>
+    /// <summary>
+    /// Read a paint sub-record offset (uint24, relative to this record). Zero is no paint, as a zero offset is no
+    /// table everywhere in OpenType: taken as a distance it would be this record again, its own part without end.
+    /// </summary>
     private PaintRef ReadSubPaint(int offsetWithinRecord)
     {
         var span = Source.Span;
         var u24 = ((uint)span[Offset + offsetWithinRecord] << 16)
                 | ((uint)span[Offset + offsetWithinRecord + 1] << 8)
                 |  span[Offset + offsetWithinRecord + 2];
-        return new PaintRef(Source, Offset + (int)u24);
+        return u24 == 0 ? default : new PaintRef(Source, Offset + (int)u24);
     }
 
     // ---- Field accessors ---------------------------------------------------
@@ -345,9 +348,7 @@ public readonly struct PaintRef
         var src = ReadSubPaint(1);
         var r = Reader(4);
         var mode = (CompositeMode)r.ReadByte();
-        var backOff = ((uint)r.ReadByte() << 16) | ((uint)r.ReadByte() << 8) | r.ReadByte();
-        var back = new PaintRef(Source, Offset + (int)backOff);
-        return new PaintCompositeData(src, back, mode);
+        return new PaintCompositeData(src, ReadSubPaint(5), mode);
     }
 
     public PaintLinearGradientData AsLinearGradient(FrozenDictionary<int, ColorStop[]> colorLineCache)

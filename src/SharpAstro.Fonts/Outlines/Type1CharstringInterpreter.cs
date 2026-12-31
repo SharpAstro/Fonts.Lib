@@ -34,6 +34,8 @@ internal sealed class Type1CharstringInterpreter
     private float _startY;
     private bool _contourOpen;
     private bool _terminated;
+    private int _depth;             // subroutines being run, one inside another
+    private int _bytes;             // bytes of programs run through so far
 
     // OtherSubr scaffolding. callothersubr moves operands to the PostScript stack and pop reads them
     // back; without this, flex (OtherSubrs 0/1/2) draws its 7 rmovetos as stray strokes and hint
@@ -65,6 +67,10 @@ internal sealed class Type1CharstringInterpreter
 
     private void RunCharstring(ReadOnlySpan<byte> data)
     {
+        if (data.Length > NestingLimits.MaxProgramBytes - _bytes)
+            throw new InvalidDataException($"Type-1: a glyph program of more than {NestingLimits.MaxProgramBytes} bytes, its subroutines with it.");
+        _bytes += data.Length;
+
         var i = 0;
         while (i < data.Length && !_terminated)
         {
@@ -166,7 +172,13 @@ internal sealed class Type1CharstringInterpreter
                 {
                     var sn = (int)_stack[--_sp];
                     if ((uint)sn < (uint)_localSubrs.Length && _localSubrs[sn] is { } sub)
+                    {
+                        if (_depth >= NestingLimits.MaxDepth)
+                            throw new InvalidDataException($"Type-1: subroutines nest more than {NestingLimits.MaxDepth} deep, at {sn}.");
+                        _depth++;
                         RunCharstring(sub);
+                        _depth--;
+                    }
                 }
                 break;
             case 11: // return

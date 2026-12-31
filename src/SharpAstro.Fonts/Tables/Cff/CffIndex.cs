@@ -73,6 +73,7 @@ internal sealed class CffIndex
         if (offSize is < 1 or > 4)
             throw new InvalidDataException($"CFF INDEX: invalid offSize {offSize}");
 
+        r.ThrowIfPastTheEnd((uint)Math.Min(count + 1, uint.MaxValue), offSize);
         var offsets = new int[count + 1];
         for (var i = 0; i <= count; i++)
             offsets[i] = (int)ReadOff(ref r, offSize) - 1; // convert 1-based to 0-based

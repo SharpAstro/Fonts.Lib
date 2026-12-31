@@ -91,6 +91,7 @@ internal sealed class DeltaSetIndexMap
         var innerBits = entryFormat & 0xF;
         var innerMask = (1u << innerBits) - 1;
 
+        r.ThrowIfPastTheEnd(mapCount, entrySize);
         var entries = new uint[mapCount];
         for (var i = 0; i < mapCount; i++)
         {

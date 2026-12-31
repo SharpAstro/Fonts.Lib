@@ -58,24 +58,28 @@ public sealed class Type1Font
     /// <see cref="FontMatrix"/> to convert to "1 unit = 1 em") to
     /// <paramref name="sink"/>. Returns false if the glyph name doesn't exist.
     /// </summary>
-    public bool DrawGlyph(string name, IGlyphSink sink)
+    public bool DrawGlyph(string name, IGlyphSink sink) => DrawGlyph(name, sink, composite: true);
+
+    // A composite's base and accent are drawn as plain glyphs, as CffTable draws them: refusing to nest composites keeps
+    // a malformed font (a composite naming itself) from recursing without end.
+    private bool DrawGlyph(string name, IGlyphSink sink, bool composite)
     {
         if (!_charStrings.TryGetValue(name, out var encrypted)) return false;
         var plain = EexecCipher.Decrypt(encrypted, EexecCipher.CharStringSeed, _lenIV);
 
-        // Decrypt + run, with a recursive seac-resolver that paints the base
+        // Decrypt + run, with a seac-resolver that paints the base
         // outline + accent glyph at an offset.
         Type1CharstringInterpreter.Execute(plain, DecryptSubrs(), sink,
-            seac: (adx, ady, baseChar, accentChar) =>
+            seac: !composite ? null : (adx, ady, baseChar, accentChar) =>
             {
                 // Draw base directly.
-                if (HasGlyph(baseChar)) DrawGlyph(baseChar, sink);
+                if (HasGlyph(baseChar)) DrawGlyph(baseChar, sink, composite: false);
                 // Draw the accent moved by the composite's offset (the interpreter has already taken the
                 // accent's sidebearing out of it).
                 if (accentChar != baseChar && HasGlyph(accentChar))
                 {
                     var translated = new TranslatingGlyphSink(sink, adx, ady);
-                    DrawGlyph(accentChar, translated);
+                    DrawGlyph(accentChar, translated, composite: false);
                 }
             });
         return true;
