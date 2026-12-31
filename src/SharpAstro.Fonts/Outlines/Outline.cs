@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace SharpAstro.Fonts.Outlines;
 
@@ -80,6 +81,19 @@ public sealed class Outline
 
     public OutlinePoint GetPoint(int pointIndex)
         => new(_x[pointIndex], _y[pointIndex], IsOnCurve(pointIndex));
+
+    /// <summary>The same outline further to the right by <paramref name="dx"/> design units.</summary>
+    internal Outline MovedBy(int dx)
+    {
+        var x = new short[_x.Length];
+        for (var i = 0; i < x.Length; i++) x[i] = Moved(_x[i]);
+        return new Outline(ImmutableCollectionsMarshal.AsImmutableArray(x), _y, _flags, _contourEnds,
+            (Moved(Bounds.XMin), Bounds.YMin, Moved(Bounds.XMax), Bounds.YMax), Instructions);
+
+        // A damaged font can state any bearing: what leaves the 16 bits stays at their edge and does not come in again
+        // on the other side.
+        short Moved(short at) => (short)Math.Clamp(at + dx, short.MinValue, short.MaxValue);
+    }
 
     /// <summary>Iterate the (start, end) inclusive index range of each contour.</summary>
     public IEnumerable<(int Start, int End)> ContourRanges()

@@ -76,16 +76,13 @@ internal static class HintingPipeline
         }
 
         // Phantom points (FT convention):
-        //   pp1 = (xMin - lsb, 0)              → horizontal left origin
+        //   pp1 = (xMin - lsb, 0)              → horizontal left origin; 0, for the outline
+        //                                        already stands at its left side bearing
         //   pp2 = (pp1.x + advanceWidth, 0)    → horizontal right origin
         //   pp3 = (0, top side bearing)        → vertical top (defaults 0)
         //   pp4 = (0, pp3.y - advanceHeight)   → vertical bottom (defaults 0)
         var advanceWidth = font.Hmtx?.GetAdvanceWidth(glyphId) ?? 0;
-        var lsb = font.Hmtx?.GetLeftSideBearing(glyphId) ?? 0;
-        var pp1xFu = outline.Bounds.XMin - lsb;
-        var pp2xFu = pp1xFu + advanceWidth;
-        zone.OrgX[n + 0] = zone.CurX[n + 0] = interp.ScaleFunitsToPx(pp1xFu);
-        zone.OrgX[n + 1] = zone.CurX[n + 1] = interp.ScaleFunitsToPx(pp2xFu);
+        zone.OrgX[n + 1] = zone.CurX[n + 1] = interp.ScaleFunitsToPx(advanceWidth);
         // pp3 = (0, topSideBearing) in Y; pp4 = (0, pp3.y - advanceHeight) in Y.
         var pp3yFu = font.Vmtx?.GetTopSideBearing(glyphId) ?? (short)0;
         var pp4yFu = pp3yFu - (font.Vmtx?.GetAdvanceHeight(glyphId) ?? 0);
