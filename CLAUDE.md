@@ -112,7 +112,18 @@ stack overflow ends the process without an exception, so:
 
 Held by `NestingLimitTests` and `StatedCountTests` from both sides of each limit, and by the list `nesting.py`.
 
-## Mutation checks run in CI, on demand
+`` An outline stands at its left side bearing (3.11)
+
+`OpenTypeFont.LoadGlyphOutline` is the way to a TrueType outline from outside `GlyfTable`, and it moves the outline so that
+its left edge (xMin in the glyph's own header) is at the bearing 'hmtx' states. FreeType does the same, whatever bit 1
+of head's flags says. So `GlyfTable.LoadGlyph` is for what puts a glyph together, never for what draws one. Held by
+`SideBearingTests` and the list `side-bearings.py`.
+
+- **For a composite it is the bearing of the part flagged USE_MY_METRICS** (the last such, and of that one the same again;
+  `GlyfTable.PlacedBy`). The parts of a composite are not moved inside it.
+- An outline that already stands there is handed on as it is: nothing is copied for it.
+
+`` Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow
 (`.github/workflows/mutation.yml`): started from the Actions tab or by the label `mutation` on a pull request, never

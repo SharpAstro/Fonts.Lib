@@ -501,7 +501,8 @@ public sealed class OpenTypeFont
     /// Decode a TrueType outline. Throws if this font is CFF-flavored — use
     /// <see cref="DrawGlyph"/> or <see cref="RenderGlyph"/> for format-agnostic
     /// rendering. Returns <see cref="Outline.Empty"/> for glyphs with no
-    /// outline (e.g. space).
+    /// outline (e.g. space). The outline stands where its left side bearing
+    /// puts it, which is not always where it is written.
     /// </summary>
     public Outline LoadGlyphOutline(uint glyphId)
     {
@@ -520,13 +521,25 @@ public sealed class OpenTypeFont
                 Gvar, glyphId, _normalizedCoords, componentCount);
             // No further OutlineVariation.Apply: composite glyphs have no outline-point
             // deltas in gvar, only component-anchor deltas applied above.
-            return Glyf.LoadGlyphWithVariation(glyphId, deltas);
+            return AtItsBearing(Glyf.LoadGlyphWithVariation(glyphId, deltas), glyphId);
         }
 
         var baseOutline = Glyf.LoadGlyph(glyphId);
         if (Gvar is not null && IsVariationActive)
-            return OutlineVariation.Apply(baseOutline, Gvar, glyphId, _normalizedCoords);
-        return baseOutline;
+            return AtItsBearing(OutlineVariation.Apply(baseOutline, Gvar, glyphId, _normalizedCoords), glyphId);
+        return AtItsBearing(baseOutline, glyphId);
+    }
+
+    // An outline is written wherever its designer left it, and stands with its left edge (its header's xMin) at the left
+    // side bearing that 'hmtx' states. The two are one and the same in nearly every glyph of nearly every font; among the
+    // others are the bullet of Symbol and the pieces its large brackets are put together from, which otherwise do not meet.
+    // FreeType moves them all, whatever bit 1 of head's flags says, and by that the programs people know.
+    private Outline AtItsBearing(Outline outline, uint glyphId)
+    {
+        if (outline.IsEmpty || Glyf is null || Hmtx is null) return outline;
+        var (placedBy, xMin) = Glyf.PlacedBy(glyphId);
+        var by = Hmtx.GetLeftSideBearing(placedBy) - xMin;
+        return by == 0 ? outline : outline.MovedBy(by);
     }
 
     /// <summary>

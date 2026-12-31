@@ -9,7 +9,7 @@ this file disagrees with. Bump it there and add the entry here, in the same comm
 ## 3.11
 
 **A damaged font can no longer end the program, keep it busy for ever or take all of its memory**, and a symbol font's letters are found by their
-code. No API change.
+code and stand at their place. No API change.
 
 - **What a font names inside itself is followed to a limit.** A composite glyph that is part of itself, a subroutine that calls itself or a paint
   that leads back to itself overflowed the stack, which ends a .NET process and cannot be caught; parts that double at every level went on for years.
@@ -19,6 +19,12 @@ code. No API change.
   variation maps, the newer CFF index, and the subroutines and glyphs of a Type 1 font. A number of too many digits in a Type 1 font no longer keeps
   the whole font from being read.
 - **A Type 1 composite draws its parts as plain glyphs**, as a CFF one does: a composite is not drawn as a part of another.
+- **A TrueType letter stands where its left side bearing puts it.** An outline is moved so that its left edge is at the bearing 'hmtx' states (for a
+  composite, that of the part which lends its metrics), as FreeType does it; it was drawn where it is written. The two differ in few letters, but
+  Symbol is among them: its bullet stood 0.05 em too far left, and the pieces of its large brackets did not meet, the upright one a third of an em
+  beside the corners. In 333 documents, 552 of 535,831 letters move, 475 of them by two thousandths of an em or less. In the seven documents where
+  one moves visibly, 76 of the 87 places that changed are closer to PDFium's picture, 8 the same and 3 further, by less than a pixel. **A baked `.sdfg`
+  keeps such a letter at the old place**: bake it again if the font has one.
 - **A codepoint of 0 is no codepoint.** `GetGlyphId(0, code, hint)` says that only the code is known, and it looked up U+0000 first. Windows' Symbol
   has an empty glyph there, so its bullet (code 0xB7) was not drawn.
 

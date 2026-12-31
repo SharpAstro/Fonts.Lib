@@ -72,12 +72,49 @@ public sealed class GlyfTable
     public int GetComponentCount(uint glyphId)
     {
         var len = _loca.GetLength(glyphId);
-        if (len < 10) return 0;  // header is 10 bytes min
+        if (len < HeaderBytes) return 0;
         var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
         var r = new BigEndianReader(span);
         if (r.ReadInt16() >= 0) return 0;  // not composite
         r.Skip(8);  // skip bbox
 
+        var count = 0;
+        while (NextComponent(ref r, out _, out _)) count++;
+        return count;
+    }
+
+    /// <summary>
+    /// The glyph whose entry in 'hmtx' places <paramref name="glyphId"/>, and where that glyph's outline begins (its
+    /// header's xMin): the glyph itself, or the last of a composite's parts that is to lend its metrics
+    /// (USE_MY_METRICS), and of that one the same again.
+    /// </summary>
+    internal (uint GlyphId, short XMin) PlacedBy(uint glyphId)
+    {
+        const ushort UseMyMetrics = 0x0200;
+        for (var depth = 0; depth < NestingLimits.MaxDepth; depth++)
+        {
+            var len = _loca.GetLength(glyphId);
+            if (len < HeaderBytes) return (glyphId, 0); // no outline, so it begins nowhere
+            var r = new BigEndianReader(_data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len));
+            var isComposite = r.ReadInt16() < 0;
+            var xMin = r.ReadInt16();
+            r.Skip(6);
+
+            uint? lends = null;
+            while (isComposite && NextComponent(ref r, out var flags, out var part))
+                if ((flags & UseMyMetrics) != 0) lends = part;
+            if (lends is not { } lending) return (glyphId, xMin);
+            glyphId = lending;
+        }
+        return (glyphId, 0);
+    }
+
+    private const int HeaderBytes = 10;
+
+    /// <summary>Reads which glyph a composite's next part is and steps over the rest of it. False behind the last
+    /// one: its flags do not say that more come, which <paramref name="r"/> then no longer has.</summary>
+    private static bool NextComponent(ref BigEndianReader r, out ushort flags, out ushort glyphId)
+    {
         // Composite flag constants (duplicated from CompositeGlyphParser for self-containment).
         const ushort ArgsAreWords       = 0x0001;
         const ushort WeHaveAScale       = 0x0008;
@@ -85,23 +122,19 @@ public sealed class GlyfTable
         const ushort WeHaveAnXAndYScale = 0x0040;
         const ushort WeHaveATwoByTwo    = 0x0080;
 
-        var count = 0;
-        ushort flag;
-        do
-        {
-            if (r.Remaining < 4) break;
-            flag = r.ReadUInt16();
-            r.Skip(2); // glyphIndex
-            // Skip arg1+arg2
-            r.Skip((flag & ArgsAreWords) != 0 ? 4 : 2);
-            // Skip transform
-            if ((flag & WeHaveAScale) != 0) r.Skip(2);
-            else if ((flag & WeHaveAnXAndYScale) != 0) r.Skip(4);
-            else if ((flag & WeHaveATwoByTwo) != 0) r.Skip(8);
-            count++;
-        } while ((flag & MoreComponents) != 0 && r.Remaining > 0);
-
-        return count;
+        (flags, glyphId) = (0, 0);
+        if (r.Remaining < 4) return false;
+        flags = r.ReadUInt16();
+        glyphId = r.ReadUInt16();
+        // Skip arg1+arg2
+        r.Skip((flags & ArgsAreWords) != 0 ? 4 : 2);
+        // Skip transform
+        if ((flags & WeHaveAScale) != 0) r.Skip(2);
+        else if ((flags & WeHaveAnXAndYScale) != 0) r.Skip(4);
+        else if ((flags & WeHaveATwoByTwo) != 0) r.Skip(8);
+        // Behind the last part may stand the glyph's program: nothing of it is taken for another part.
+        if ((flags & MoreComponents) == 0) r.Position = r.Length;
+        return true;
     }
 
     private Outline DecodeGlyph(ReadOnlySpan<byte> span,
