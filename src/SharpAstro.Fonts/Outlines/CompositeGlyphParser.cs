@@ -76,9 +76,10 @@ internal static class CompositeGlyphParser
             }
             else if ((flag & WeHaveATwoByTwo) != 0)
             {
+                // The table's xscale, scale01, scale10, yscale: what x gives to x and to y, then what y gives to x and to y.
                 xx = r.ReadF2Dot14();
-                xy = r.ReadF2Dot14();
                 yx = r.ReadF2Dot14();
+                xy = r.ReadF2Dot14();
                 yy = r.ReadF2Dot14();
             }
 

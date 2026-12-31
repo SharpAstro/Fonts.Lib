@@ -6,6 +6,17 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.12
+
+**A part of a composite glyph that is turned by a quarter is turned the right way.** No API change.
+
+- A font gives such a part four numbers: what x gives to x, what x gives to y, what y gives to x and what y gives to y. The two in the middle were taken
+  for one another. A part that is mirrored, larger or upside down is the same either way, so letters were right. One that is turned by a quarter was
+  turned the other way, and its offset, meant for the right way, put it beside its place: the arrows up and down and the pointing hands of Wingdings, 60
+  arrows and triangles of Wingdings 3, 8 signs of Wingdings 2, 17 glyphs of Bahnschrift and 380 of Segoe UI Emoji.
+- A font also states the box of each composite glyph. In 502 installed fonts these 486 did not fit theirs for this reason, and now all of them do.
+- **A baked `.sdfg` keeps such a glyph the old way**: bake it again if the font has one.
+
 ## 3.11
 
 **A damaged font can no longer end the program, keep it busy for ever or take all of its memory**, and a symbol font's letters are found by their
