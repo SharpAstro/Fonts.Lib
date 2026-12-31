@@ -112,7 +112,7 @@ stack overflow ends the process without an exception, so:
 
 Held by `NestingLimitTests` and `StatedCountTests` from both sides of each limit, and by the list `nesting.py`.
 
-`` An outline stands at its left side bearing (3.11)
+## An outline stands at its left side bearing (3.11)
 
 `OpenTypeFont.LoadGlyphOutline` is the way to a TrueType outline from outside `GlyfTable`, and it moves the outline so that
 its left edge (xMin in the glyph's own header) is at the bearing 'hmtx' states. FreeType does the same, whatever bit 1
@@ -122,6 +122,13 @@ of head's flags says. So `GlyfTable.LoadGlyph` is for what puts a glyph together
 - **For a composite it is the bearing of the part flagged USE_MY_METRICS** (the last such, and of that one the same again;
   `GlyfTable.PlacedBy`). The parts of a composite are not moved inside it.
 - An outline that already stands there is handed on as it is: nothing is copied for it.
+
+## A turned part of a composite glyph (3.12)
+
+The four numbers of a part are in the file as xscale, scale01, scale10, yscale, and `x' = xscale * x + scale10 * y`, `y' = scale01 * x + yscale * y`:
+the second one is y's share of x. None of the test fonts has a turned part, so `TurnedPartTests` makes them by hand (list `turned-parts.py`). To check a
+change on real fonts, hold the points of each composite against the box in its own header; a few fonts state wrong boxes, and there FreeType has the
+last word.
 
 `` Mutation checks run in CI, on demand
 
