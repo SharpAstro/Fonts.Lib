@@ -126,11 +126,11 @@ of head's flags says. So `GlyfTable.LoadGlyph` is for what puts a glyph together
 ## A turned part of a composite glyph (3.12)
 
 The four numbers of a part are in the file as xscale, scale01, scale10, yscale, and `x' = xscale * x + scale10 * y`, `y' = scale01 * x + yscale * y`:
-the second one is y's share of x. None of the test fonts has a turned part, so `TurnedPartTests` makes them by hand (list `turned-parts.py`). To check a
+the second one is what x gives to y. None of the test fonts has a turned part, so `TurnedPartTests` makes them by hand (list `turned-parts.py`). To check a
 change on real fonts, hold the points of each composite against the box in its own header; a few fonts state wrong boxes, and there FreeType has the
 last word.
 
-`` Mutation checks run in CI, on demand
+## Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow
 (`.github/workflows/mutation.yml`): started from the Actions tab or by the label `mutation` on a pull request, never
