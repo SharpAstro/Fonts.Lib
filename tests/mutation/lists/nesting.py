@@ -50,7 +50,7 @@ M = [
  ('Type 2: global subroutines are looked for among the local ones', B, 'fonts', 'RunSubroutine(_globalSubrs, sn);', 'RunSubroutine(_localSubrs, sn);'),
  ('colour: paints one level deeper than they may be', W, 'fonts', '_depth >= NestingLimits.MaxDepth', '_depth > NestingLimits.MaxDepth'),
  ('colour: paints one level less', W, 'fonts', '_depth >= NestingLimits.MaxDepth', '_depth >= NestingLimits.MaxDepth - 1'),
- ('colour: layers side by side are nested', W, 'fonts', 'public void Leave() => _depth--;', 'public void Leave() { }'),
+ ('colour: layers side by side are nested', W, 'fonts', 'public void Leave() => _depth--;', 'public void Leave() => _depth += 0;'),
  ('colour: one paint more than there may be', W, 'fonts', '_paints < NestingLimits.MaxPaints', '_paints <= NestingLimits.MaxPaints'),
  ('colour: one paint less', W, 'fonts', '_paints < NestingLimits.MaxPaints', '_paints < NestingLimits.MaxPaints - 1'),
  ('colour: one composite more than there may be', W, 'fonts', '_composites < NestingLimits.MaxComposites', '_composites <= NestingLimits.MaxComposites'),
