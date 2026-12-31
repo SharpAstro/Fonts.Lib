@@ -32,7 +32,10 @@ internal sealed class ShxShapeInterpreter
     /// </summary>
     private const int PositionStackDepth = 16;
 
-    /// <summary>Guards against a subshape that references itself, directly or in a cycle.</summary>
+    /// <summary>
+    /// Guards against a subshape that references itself, directly or in a cycle. <see cref="NestingLimits.MaxProgramBytes"/>
+    /// guards against subshapes that each lead on to many: eight levels of a hundred have no end either.
+    /// </summary>
     private const int MaxSubshapeDepth = 8;
 
     private const double Octant = Math.PI / 4;
@@ -69,6 +72,7 @@ internal sealed class ShxShapeInterpreter
     private readonly (float X, float Y)[] _stack = new (float X, float Y)[PositionStackDepth];
     private int _sp;
     private int _depth;
+    private int _bytes;
 
     private ShxShapeInterpreter(ShxFont font, IGlyphSink? sink, ShxTextOrientation orientation)
     {
@@ -108,6 +112,9 @@ internal sealed class ShxShapeInterpreter
 
     private void Run(ReadOnlySpan<byte> data)
     {
+        if (data.Length > NestingLimits.MaxProgramBytes - _bytes) return;
+        _bytes += data.Length;
+
         var i = 0;
         while (i < data.Length)
         {

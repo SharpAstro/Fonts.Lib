@@ -41,6 +41,8 @@ internal sealed class Type2CharstringInterpreter
     private bool _widthDiscarded;
     private bool _terminated;       // endchar — abort all enclosing charstrings
     private bool _returnFromSubr;   // op 11 — exit current charstring only
+    private int _depth;             // subroutines being run, one inside another
+    private int _bytes;             // bytes of programs run through so far
     private readonly SeacResolver? _seac;
 
     /// <summary>
@@ -73,6 +75,10 @@ internal sealed class Type2CharstringInterpreter
 
     private void RunCharstring(ReadOnlySpan<byte> data)
     {
+        if (data.Length > NestingLimits.MaxProgramBytes - _bytes)
+            throw new InvalidDataException($"Type-2: a glyph program of more than {NestingLimits.MaxProgramBytes} bytes, its subroutines with it.");
+        _bytes += data.Length;
+
         var i = 0;
         while (i < data.Length && !_terminated && !_returnFromSubr)
         {
@@ -281,8 +287,7 @@ internal sealed class Type2CharstringInterpreter
                     var sn = (int)_stack[--_sp] + _localBias;
                     if (sn < 0 || sn >= _localSubrs.Count)
                         throw new InvalidDataException($"Type-2: local subr {sn} out of range");
-                    RunCharstring(_localSubrs.GetObject(sn));
-                    _returnFromSubr = false; // pop the exit flag once we're back in caller
+                    RunSubroutine(_localSubrs, sn);
                 }
                 break;
             case 29: // callgsubr (global)
@@ -290,8 +295,7 @@ internal sealed class Type2CharstringInterpreter
                     var sn = (int)_stack[--_sp] + _globalBias;
                     if (sn < 0 || sn >= _globalSubrs.Count)
                         throw new InvalidDataException($"Type-2: global subr {sn} out of range");
-                    RunCharstring(_globalSubrs.GetObject(sn));
-                    _returnFromSubr = false;
+                    RunSubroutine(_globalSubrs, sn);
                 }
                 break;
             case 11: // return — exit current subroutine, caller continues
@@ -328,6 +332,16 @@ internal sealed class Type2CharstringInterpreter
                 _sp = 0;
                 break;
         }
+    }
+
+    private void RunSubroutine(CffIndex subrs, int number)
+    {
+        if (_depth >= NestingLimits.MaxDepth)
+            throw new InvalidDataException($"Type-2: subroutines nest more than {NestingLimits.MaxDepth} deep, at {number}.");
+        _depth++;
+        RunCharstring(subrs.GetObject(number));
+        _depth--;
+        _returnFromSubr = false; // pop the exit flag once we're back in caller
     }
 
     // The transient array of TN #5177 §4.4 (put / get): 32 elements in CFF1.

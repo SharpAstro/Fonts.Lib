@@ -6,6 +6,24 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.11
+
+**A damaged font can no longer end the program, keep it busy for ever or take all of its memory**, and a symbol font's letters are found by their
+code. No API change.
+
+- **What a font names inside itself is followed to a limit.** A composite glyph that is part of itself, a subroutine that calls itself or a paint
+  that leads back to itself overflowed the stack, which ends a .NET process and cannot be caught; parts that double at every level went on for years.
+  Such a glyph is now refused with an `InvalidDataException`, as other damage is, and a colour glyph is drawn without what lies past the limit. The
+  limits are far above what real fonts need: 550 faces with three million glyphs were surveyed (`NestingLimits`).
+- **A count of 32 bits is held against the size of the font** before anything of that length is made: colour layers and glyphs, bitmap sizes,
+  variation maps, the newer CFF index, and the subroutines and glyphs of a Type 1 font. A number of too many digits in a Type 1 font no longer keeps
+  the whole font from being read.
+- **A Type 1 composite draws its parts as plain glyphs**, as a CFF one does: a composite is not drawn as a part of another.
+- **A codepoint of 0 is no codepoint.** `GetGlyphId(0, code, hint)` says that only the code is known, and it looked up U+0000 first. Windows' Symbol
+  has an empty glyph there, so its bullet (code 0xB7) was not drawn.
+
+Going through all glyphs of a font takes as long as before (65,535 of NotoSansSC: 44.9 ms and 45.0 ms).
+
 ## 3.10
 
 **Distance field (MTSDF) pictures cost less, and their bytes are unchanged**, so a baked `.sdfg` stays valid. No API

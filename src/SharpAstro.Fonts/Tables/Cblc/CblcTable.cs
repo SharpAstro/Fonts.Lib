@@ -145,12 +145,15 @@ public sealed class CblcTable
         return bestUp ?? bestDown;
     }
 
+    // A BitmapSize record, and one of an IndexSubTableArray (first and last glyph, offset).
+    private const int BitmapSizeRecordBytes = 48, IndexSubTableRecordBytes = 8;
+
     public static CblcTable Parse(ReadOnlySpan<byte> data)
     {
         var r = new BigEndianReader(data);
         // majorVersion(uint16) + minorVersion(uint16)
         r.Skip(4);
-        var numSizes = r.ReadUInt32();
+        var numSizes = r.ReadCount32(BitmapSizeRecordBytes);
 
         var strikes = new BitmapStrike[numSizes];
         for (var i = 0; i < numSizes; i++)
@@ -175,8 +178,9 @@ public sealed class CblcTable
         _ = indexTablesSize;
 
         // IndexSubTableArray @ indexSubArrayOffset
-        var subtables = new IndexSubtable[numberOfIndexSubTables];
         var arr = new BigEndianReader(tableData, (int)indexSubArrayOffset);
+        arr.ThrowIfPastTheEnd(numberOfIndexSubTables, IndexSubTableRecordBytes);
+        var subtables = new IndexSubtable[numberOfIndexSubTables];
         for (var k = 0; k < numberOfIndexSubTables; k++)
         {
             var firstGid = arr.ReadUInt16();

@@ -59,7 +59,7 @@ public static class ColrRenderer
 
         if (colr.TryGetV1RootPaint(glyphId, out var rootPaint))
         {
-            RenderPaint(font, rootPaint, surface, palette, rootXform, normalizedCoords);
+            RenderPaint(font, rootPaint, surface, palette, rootXform, normalizedCoords, new PaintWalk());
             return true;
         }
 
@@ -82,9 +82,9 @@ public static class ColrRenderer
 
     private static void RenderPaint(OpenTypeFont font, PaintRef paint,
         ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
-        ReadOnlySpan<float> normalizedCoords)
+        ReadOnlySpan<float> normalizedCoords, PaintWalk walk)
     {
-        if (paint.IsNull) return;
+        if (paint.IsNull || !walk.Enter()) return;
 
         switch (paint.Format)
         {
@@ -94,7 +94,7 @@ public static class ColrRenderer
                 for (var i = 0; i < d.NumLayers; i++)
                 {
                     var layer = font.Colr!.GetLayerPaint((int)(d.FirstLayerIndex + i));
-                    RenderPaint(font, layer, surface, palette, xform, normalizedCoords);
+                    RenderPaint(font, layer, surface, palette, xform, normalizedCoords, walk);
                 }
                 break;
             }
@@ -102,19 +102,19 @@ public static class ColrRenderer
             {
                 var d = paint.AsColrGlyph();
                 if (font.Colr!.TryGetV1RootPaint(d.GlyphID, out var sub))
-                    RenderPaint(font, sub, surface, palette, xform, normalizedCoords);
+                    RenderPaint(font, sub, surface, palette, xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Glyph:
             {
                 var d = paint.AsGlyph();
-                RenderPaintGlyph(font, d, surface, palette, xform, normalizedCoords);
+                RenderPaintGlyph(font, d, surface, palette, xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Composite:
             {
                 var d = paint.AsComposite();
-                RenderComposite(font, d, surface, palette, xform, normalizedCoords);
+                RenderComposite(font, d, surface, palette, xform, normalizedCoords, walk);
                 break;
             }
 
@@ -122,7 +122,7 @@ public static class ColrRenderer
             case PaintFormat.Transform:
             {
                 var d = paint.AsTransform();
-                RenderPaint(font, d.Paint, surface, palette, d.Transform * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, d.Transform * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarTransform:
@@ -140,14 +140,14 @@ public static class ColrRenderer
                     d.Transform.M22 + colr.GetVarDelta(varBase + 3, normalizedCoords),
                     d.Transform.M31 + colr.GetVarDelta(varBase + 4, normalizedCoords),
                     d.Transform.M32 + colr.GetVarDelta(varBase + 5, normalizedCoords));
-                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Translate:
             {
                 var d = paint.AsTranslate();
                 RenderPaint(font, d.Paint, surface, palette,
-                    Matrix3x2.CreateTranslation(d.Dx, d.Dy) * xform, normalizedCoords);
+                    Matrix3x2.CreateTranslation(d.Dx, d.Dy) * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarTranslate:
@@ -157,7 +157,7 @@ public static class ColrRenderer
                 var dx = d.Dx + colr.GetVarDelta(varBase + 0, normalizedCoords);
                 var dy = d.Dy + colr.GetVarDelta(varBase + 1, normalizedCoords);
                 RenderPaint(font, d.Paint, surface, palette,
-                    Matrix3x2.CreateTranslation(dx, dy) * xform, normalizedCoords);
+                    Matrix3x2.CreateTranslation(dx, dy) * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Scale:
@@ -173,7 +173,7 @@ public static class ColrRenderer
                 var m = aroundCenter
                     ? Matrix3x2.CreateScale(d.Sx, d.Sy, new Vector2(d.Cx, d.Cy))
                     : Matrix3x2.CreateScale(d.Sx, d.Sy);
-                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarScale:
@@ -213,7 +213,7 @@ public static class ColrRenderer
                 {
                     m = Matrix3x2.CreateScale(sx, sy);
                 }
-                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Rotate:
@@ -224,7 +224,7 @@ public static class ColrRenderer
                 var m = paint.Format == PaintFormat.RotateAroundCenter
                     ? Matrix3x2.CreateRotation(rad, new Vector2(d.Cx, d.Cy))
                     : Matrix3x2.CreateRotation(rad);
-                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarRotate:
@@ -246,7 +246,7 @@ public static class ColrRenderer
                 {
                     m = Matrix3x2.CreateRotation(rad);
                 }
-                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, m * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.Skew:
@@ -261,7 +261,7 @@ public static class ColrRenderer
                     var c = new Vector2(d.Cx, d.Cy);
                     skew = Matrix3x2.CreateTranslation(-c) * skew * Matrix3x2.CreateTranslation(c);
                 }
-                RenderPaint(font, d.Paint, surface, palette, skew * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, skew * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarSkew:
@@ -282,7 +282,7 @@ public static class ColrRenderer
                     var c = new Vector2(cx, cy);
                     skew = Matrix3x2.CreateTranslation(-c) * skew * Matrix3x2.CreateTranslation(c);
                 }
-                RenderPaint(font, d.Paint, surface, palette, skew * xform, normalizedCoords);
+                RenderPaint(font, d.Paint, surface, palette, skew * xform, normalizedCoords, walk);
                 break;
             }
             case PaintFormat.VarSolid:
@@ -301,11 +301,12 @@ public static class ColrRenderer
                 // Visible gap but recoverable.
                 break;
         }
+        walk.Leave();
     }
 
     private static void RenderPaintGlyph(OpenTypeFont font, PaintGlyphData glyphPaint,
         ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
-        ReadOnlySpan<float> normalizedCoords)
+        ReadOnlySpan<float> normalizedCoords, PaintWalk walk)
     {
         // Resolve the inner paint stripped of transforms — those compose into a
         // separate "fill xform" used for gradient coordinate mapping.
@@ -313,6 +314,7 @@ public static class ColrRenderer
         var fillXform = Matrix3x2.Identity;
         while (true)
         {
+            if (fill.IsNull || !walk.Next()) return;
             switch (fill.Format)
             {
                 case PaintFormat.Transform:
@@ -440,8 +442,10 @@ public static class ColrRenderer
     /// </summary>
     private static void RenderComposite(OpenTypeFont font, PaintCompositeData composite,
         ColorBitmap surface, RGBAColor32[] palette, in Matrix3x2 xform,
-        ReadOnlySpan<float> normalizedCoords)
+        ReadOnlySpan<float> normalizedCoords, PaintWalk walk)
     {
+        if (!walk.NextComposite()) return;
+
         // Allocate two temporary surfaces the same size as the main surface.
         var w = surface.Width;
         var h = surface.Height;
@@ -452,8 +456,8 @@ public static class ColrRenderer
         var backdropSurface = new ColorBitmap(backdropPixels, w, h, 0, 0);
         var srcSurface      = new ColorBitmap(srcPixels,      w, h, 0, 0);
 
-        RenderPaint(font, composite.Backdrop, backdropSurface, palette, xform, normalizedCoords);
-        RenderPaint(font, composite.Source,   srcSurface,      palette, xform, normalizedCoords);
+        RenderPaint(font, composite.Backdrop, backdropSurface, palette, xform, normalizedCoords, walk);
+        RenderPaint(font, composite.Source,   srcSurface,      palette, xform, normalizedCoords, walk);
 
         // Composite srcSurface over backdropSurface into the main surface using the specified mode.
         for (var y = 0; y < h; y++)

@@ -170,8 +170,8 @@ public sealed class ColrTable
             {
                 v1Source = data[(int)baseGlyphListOff..];
                 var bglR = new BigEndianReader(v1Source.Span);
-                var n = bglR.ReadUInt32();
-                for (uint i = 0; i < n; i++)
+                var n = bglR.ReadCount32(6);
+                for (var i = 0; i < n; i++)
                 {
                     var gid = bglR.ReadUInt16();
                     var paintOff = bglR.ReadUInt32();
@@ -183,9 +183,9 @@ public sealed class ColrTable
             {
                 v1LayerListSource = data[(int)layerListOff..];
                 var llR = new BigEndianReader(v1LayerListSource.Span);
-                var n = llR.ReadUInt32();
+                var n = llR.ReadCount32(4);
                 v1LayerOffsets = new uint[n];
-                for (uint i = 0; i < n; i++)
+                for (var i = 0; i < n; i++)
                     v1LayerOffsets[i] = llR.ReadUInt32();
             }
 

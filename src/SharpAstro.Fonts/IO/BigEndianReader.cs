@@ -62,6 +62,26 @@ internal ref struct BigEndianReader
         return v;
     }
 
+    /// <summary>
+    /// Reads how many records follow, and refuses more than the rest of the data can hold. The count is only what the
+    /// file says, and an array of that length is made before the first missing record is noticed: gigabytes, for a
+    /// damaged font of a few bytes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">There is no room for that many records.</exception>
+    public int ReadCount32(int recordSize)
+    {
+        var count = ReadUInt32();
+        ThrowIfPastTheEnd(count, recordSize);
+        return (int)count;
+    }
+
+    /// <summary>Refuses more records from here on than the rest of the data can hold.</summary>
+    public readonly void ThrowIfPastTheEnd(uint count, int recordSize)
+    {
+        if (Remaining < 0 || count > (uint)(Remaining / recordSize))
+            throw new InvalidDataException($"{count} records of {recordSize} bytes are stated where {Math.Max(0, Remaining)} bytes are left.");
+    }
+
     public int ReadInt32()
     {
         var v = BinaryPrimitives.ReadInt32BigEndian(_data[_pos..]);

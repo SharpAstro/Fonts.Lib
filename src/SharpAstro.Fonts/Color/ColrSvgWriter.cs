@@ -57,7 +57,7 @@ public static class ColrSvgWriter
 
     private static void EmitPaint(EmitContext ctx, PaintRef p, Matrix3x2 xform)
     {
-        if (p.IsNull) return;
+        if (p.IsNull || !ctx.Walk.Enter()) return;
         switch (p.Format)
         {
             case PaintFormat.ColrLayers:
@@ -148,6 +148,7 @@ public static class ColrSvgWriter
             }
             // Var* and unsupported: ignore.
         }
+        ctx.Walk.Leave();
     }
 
     private static void EmitGlyphLayer(EmitContext ctx, PaintGlyphData glyphPaint, Matrix3x2 xform)
@@ -158,6 +159,7 @@ public static class ColrSvgWriter
         var fillXform = Matrix3x2.Identity;
         while (true)
         {
+            if (fill.IsNull || !ctx.Walk.Next()) return;
             switch (fill.Format)
             {
                 case PaintFormat.Transform:
@@ -385,6 +387,7 @@ public static class ColrSvgWriter
         public RGBAColor32[] Palette { get; }
         public StringBuilder Body { get; } = new(2048);
         public StringBuilder Defs { get; } = new(512);
+        public PaintWalk Walk { get; } = new();
         public int NextId;
 
         public EmitContext(OpenTypeFont font, RGBAColor32[] palette)

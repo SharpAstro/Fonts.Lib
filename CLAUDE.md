@@ -96,6 +96,22 @@ was better by every average, while a house lost its roof and a target its outer 
 (🔄) and light glyphs with a darker outline (house, target, fire) pull it in different directions.
 So does a change to the pixels it reads: 3.3 corrected the soft edges and by that took the sun its rays at night.
 
+## A font is read as if it meant harm (3.11)
+
+Fonts come out of documents and web pages. Whatever follows a number in the file can be led in a circle, and a .NET
+stack overflow ends the process without an exception, so:
+
+- **A walk from one part of a font into another takes its limits from `NestingLimits`**: one on the depth, and one on
+  how much it goes through, because thirty levels that each lead on twice have no end either. Composite glyphs
+  (`GlyphParts`), glyph programs of both types, colour glyphs (`PaintWalk`) and shape files do; a new kind does too.
+- **The limits come from a survey, not from a guess.** The first one for colour glyphs, 4,096 paints, would have cut off
+  an emoji of 6,665. Go through the fonts of a machine before one is lowered.
+- **A count of 32 bits is read with `BigEndianReader.ReadCount32`** (or held by `ThrowIfPastTheEnd` where its records
+  are elsewhere), before an array of that length is made.
+- What is refused is refused as damage, with an `InvalidDataException`: callers draw nothing for that glyph.
+
+Held by `NestingLimitTests` and `StatedCountTests` from both sides of each limit, and by the list `nesting.py`.
+
 ## Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow
