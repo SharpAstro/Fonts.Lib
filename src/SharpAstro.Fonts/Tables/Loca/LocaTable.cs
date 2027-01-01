@@ -30,15 +30,12 @@ public sealed class LocaTable
         var r = new BigEndianReader(data);
         var n = numGlyphs + 1;
         var offsets = new uint[n];
-        if (indexToLocFormat == 0)
+        var (isShort, last) = (indexToLocFormat == 0, 0u);
+        for (var i = 0; i < n; i++)
         {
-            for (var i = 0; i < n; i++)
-                offsets[i] = (uint)r.ReadUInt16() * 2u;
-        }
-        else
-        {
-            for (var i = 0; i < n; i++)
-                offsets[i] = r.ReadUInt32();
+            // Some subsets have places for fewer glyphs than 'maxp' counts. The others have no outline, as in FreeType.
+            if (r.Remaining >= (isShort ? 2 : 4)) last = isShort ? r.ReadUInt16() * 2u : r.ReadUInt32();
+            offsets[i] = last;
         }
         return new LocaTable(offsets);
     }

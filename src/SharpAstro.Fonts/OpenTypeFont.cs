@@ -883,7 +883,7 @@ public sealed class OpenTypeFont
         if (dir.TryGet(Tags.Cff, out var cffRec))
         {
             cff = CffTable.Parse(data.Slice((int)cffRec.Offset, (int)cffRec.Length),
-                maxp.NumGlyphs, isCff2: false);
+                maxp.NumGlyphs, isCff2: false, head.UnitsPerEm);
         }
 
         ColrTable? colr = null;

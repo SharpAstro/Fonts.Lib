@@ -130,6 +130,20 @@ the second one is what x gives to y. None of the test fonts has a turned part, s
 change on real fonts, hold the points of each composite against the box in its own header; a few fonts state wrong boxes, and there FreeType has the
 last word.
 
+## A font's matrix, and tables with a wrong number (3.13)
+
+- **`GlyphMatrix` is the one place a font's matrix is applied**, in `Type1Font.DrawGlyph` and `CffTable.DrawGlyph`, once, outside an accented letter's
+  parts. An outline leaves both in units of which `UnitsPerEm` make an em, so nobody behind them may ask for the matrix again. It is null for a
+  font that only scales, and nothing is put between the glyph's program and its sink.
+- **In a CID-keyed CFF a glyph goes through the matrix of its part and then through that of the font**, where both state one; nearly all write a thousandth in the
+  one and `[1 0 0 1 0 0]` in the other. In an OpenType font 'head' says how large an em is, and a matrix of the whole CFF only leans it, as in FreeType.
+- **One odd number in a table is no reason to do without the font.** What FreeType makes of it is what is done here ('hmtx' and 'vmtx' in `LongMetrics`, 'loca' in
+  `LocaTable` and `GlyfTable.BytesOf`). Before another such case is let through, look at what FreeType does with the same file: a font that is refused
+  is replaced by another one, and one that is read wrongly is not.
+- **A `GlyphIdentity` with a `Gid` of 0 and no name is a miss.** Glyph 0 itself, asked for by its number, has its name, `.notdef`.
+
+Held by `FontMatrixTests` and `OddTableTests`, whose fonts are written by hand (`SyntheticType1`, `SyntheticCff`), and by the list `odd-programs.py`.
+
 ## Mutation checks run in CI, on demand
 
 `tests/mutation/lists/*.py` are deliberate bugs, one at a time, for the `Mutation check` workflow

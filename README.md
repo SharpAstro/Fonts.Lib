@@ -202,7 +202,8 @@ use `OpenTypeFont.LoadFromFile`, which reads it and closes it, or `RegisterFontF
 |---------|-------|
 | `.pfb` binary container | Segment markers, eexec decryption |
 | Type 1 charstrings | Full interpreter including `seac` accented composites |
-| Encoding array + FontMatrix | Standard encoding, custom encoding |
+| Encoding array | Standard encoding, custom encoding |
+| FontMatrix | All six numbers: slanted, turned and narrowed fonts |
 
 Not implemented: `.pfa` ASCII format, standalone CID Type 0 (CID-keyed CFF is
 supported via the CFF1 parser).

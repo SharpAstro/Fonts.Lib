@@ -6,6 +6,28 @@ The version NUMBER is not here: it lives in the repo-root `Directory.Build.props
 build job reads that property back rather than restating it, so a package can never declare a version
 this file disagrees with. Bump it there and add the entry here, in the same commit.
 
+## 3.13
+
+**Fonts that are whole and unusually written are drawn as FreeType draws them.** PDF producers write many of these when they take a few letters out
+of a font.
+
+- **A font's matrix is applied whole.** A Type 1 or CFF font states six numbers that make ems of its units, and only the first was read. So a font
+  that is leaned by them stood upright (the slanted Times of TeX: `[0.001 0 0.000167 0.001 0 0]`), one that is narrower by them was lower instead, and
+  what a part of a CID-keyed font states (`FDArray`) did not count at all: letters were twice as large. `Type1Font.DrawGlyph` and
+  `ManagedFontRasterizer.TryDrawGlyphOutline` hand on an outline that has been through the matrix. **Who applied `Type1Font.FontMatrix` to it has to
+  leave that**; `UnitsPerEm` still says how many of the units make an em. A matrix that only scales, which nearly all are, changes nothing.
+- **Glyph 0 can be asked for by its number.** Some producers number the letters of a subset from 0 on, and the first of them was missing.
+  `ResolveGlyphIdentity` with `GlyphMapHint.CharCodeIsGID` and the code 0 answers with the name `.notdef`, and what draws a glyph by its name draws it.
+  A `Gid` of 0 without a name still says that nothing was found, and no other hint leads to glyph 0.
+- **A Type 1 font whose programs have no random bytes before them** (`/lenIV 0`) or are not encrypted (below 0) is read. Every letter lost its
+  beginning.
+- **One wrong number in a table no longer keeps the whole font from being read**: more widths in 'hmtx' (or 'vmtx') than glyphs, a real number without a
+  digit in a CFF, places in 'loca' for fewer glyphs than there are. Nor does it keep a letter from being drawn: one whose next one begins before it in
+  'loca' takes what its own header says.
+- Checked on the 54 files of a public set of test PDFs that have such fonts, against PDFium's pictures: 21 pages are closer, 32 the same. One is further,
+  by 0.2 of 255 levels: its letters come from the font itself now, and came from another one that stood in for it.
+- **A baked `.sdfg` keeps the letters as they were**: bake it again if the font is one of these.
+
 ## 3.12
 
 **A part of a composite glyph that is turned by a quarter is turned the right way.** No API change.
