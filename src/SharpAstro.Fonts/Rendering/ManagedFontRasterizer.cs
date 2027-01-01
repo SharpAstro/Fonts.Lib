@@ -1215,8 +1215,11 @@ public sealed class ManagedFontRasterizer : IDisposable
     /// </summary>
     public MtsdfGlyphMetrics MeasureGlyphMtsdfByGid(string fontPath, float fontSize, uint gid, float spread = 4f)
     {
-        if (gid == 0) return default;
-        var font = GetOrLoad(fontPath);
+        return gid == 0 ? default : MeasureMtsdf(GetOrLoad(fontPath), gid, fontSize, spread);
+    }
+
+    private static MtsdfGlyphMetrics MeasureMtsdf(OpenTypeFont font, uint gid, float fontSize, float spread)
+    {
         var extent = font.MeasureMtsdf(gid, fontSize, spread);
         return new MtsdfGlyphMetrics(extent.Width, extent.Height, extent.Left, extent.Top,
             AdvancePx(font, gid, fontSize), spread);
@@ -1279,7 +1282,16 @@ public sealed class ManagedFontRasterizer : IDisposable
         var gid = charCode >= 0
             ? ResolveOpenTypeGid(fontPath, font, (uint)codepoint.Value, (uint)charCode, hint)
             : font.GetGlyphId((uint)codepoint.Value);
-        return new GlyphIdentity(gid, null);
+        // Glyph 0 by its own number is a glyph like the others, and is told apart from nothing found by its name.
+        var isNotdef = gid == 0 && charCode == 0 && hint == GlyphMapHint.CharCodeIsGID;
+        return new GlyphIdentity(gid, isNotdef ? GlyphIdentity.Notdef : null);
+    }
+
+    // An OpenType font's glyph 0, which its name asks for (see GlyphIdentity). Its other glyphs go by their numbers.
+    private bool TryGetNotdef(string fontPath, string? glyphName, [NotNullWhen(true)] out OpenTypeFont? font)
+    {
+        font = null;
+        return glyphName == GlyphIdentity.Notdef && TryGetOpenTypeFont(fontPath, out font);
     }
 
     /// <summary>
@@ -1303,12 +1315,14 @@ public sealed class ManagedFontRasterizer : IDisposable
     /// <summary>
     /// MTSDF variant that rasterizes a Type1/PFB glyph directly by PostScript glyph name; the
     /// Type1 counterpart of <see cref="RasterizeGlyphMtsdfByGid"/> (Type1 fonts have no numeric
-    /// glyph ids). Returns an empty bitmap for a null/unknown name or a non-Type1 font.
+    /// glyph ids). Returns an empty bitmap for a null/unknown name or a non-Type1 font, but for
+    /// the <c>.notdef</c> of one (see <see cref="GlyphIdentity"/>).
     /// </summary>
     public MtsdfGlyphBitmap RasterizeGlyphMtsdfByType1Name(string fontPath, float fontSize, string? glyphName, float spread = 4f)
     {
-        if (glyphName is null || !_type1Fonts.TryGetValue(fontPath, out var t1)) return default;
-        return RenderType1Mtsdf(t1, glyphName, fontSize, spread);
+        if (glyphName is null) return default;
+        if (_type1Fonts.TryGetValue(fontPath, out var t1)) return RenderType1Mtsdf(t1, glyphName, fontSize, spread);
+        return TryGetNotdef(fontPath, glyphName, out var font) ? RenderMtsdf(font, 0, fontSize, spread) : default;
     }
 
     /// <summary>
@@ -1317,7 +1331,10 @@ public sealed class ManagedFontRasterizer : IDisposable
     /// </summary>
     public MtsdfGlyphMetrics MeasureGlyphMtsdfByType1Name(string fontPath, float fontSize, string? glyphName, float spread = 4f)
     {
-        if (glyphName is null || !_type1Fonts.TryGetValue(fontPath, out var t1) || !t1.HasGlyph(glyphName)) return default;
+        if (glyphName is null) return default;
+        if (!_type1Fonts.TryGetValue(fontPath, out var t1))
+            return TryGetNotdef(fontPath, glyphName, out var font) ? MeasureMtsdf(font, 0, fontSize, spread) : default;
+        if (!t1.HasGlyph(glyphName)) return default;
         var extent = Rast.MsdfRasterizer.MeasureAuto(sink => t1.DrawGlyph(glyphName, sink), fontSize, t1.UnitsPerEm, spread);
         return extent.IsEmpty ? default
             : new MtsdfGlyphMetrics(extent.Width, extent.Height, extent.Left, extent.Top, AdvanceX: 0f, spread);
@@ -1326,12 +1343,14 @@ public sealed class ManagedFontRasterizer : IDisposable
     /// <summary>
     /// Color/grayscale variant that rasterizes a Type1/PFB glyph by PostScript glyph name; the
     /// Type1 counterpart of <see cref="RasterizeGlyphByGid"/> for the bitmap atlas path. Returns
-    /// an empty bitmap for a null/unknown name or a non-Type1 font.
+    /// an empty bitmap for a null/unknown name or a non-Type1 font, but for the <c>.notdef</c> of
+    /// one (see <see cref="GlyphIdentity"/>).
     /// </summary>
     public RgbaGlyphBitmap RasterizeGlyphByType1Name(string fontPath, float fontSize, string? glyphName)
     {
-        if (glyphName is null || !_type1Fonts.TryGetValue(fontPath, out var t1)) return default;
-        return RenderType1(t1, glyphName, fontSize);
+        if (glyphName is null) return default;
+        if (_type1Fonts.TryGetValue(fontPath, out var t1)) return RenderType1(t1, glyphName, fontSize);
+        return TryGetNotdef(fontPath, glyphName, out var font) ? Render(font, 0, fontSize) : default;
     }
 
     /// <summary>
@@ -1344,8 +1363,8 @@ public sealed class ManagedFontRasterizer : IDisposable
     /// </summary>
     /// <remarks>
     /// The identity is the one <see cref="ResolveGlyphIdentity"/> returns, so a caller draws the same glyph
-    /// the atlas would. A Type 1 face's em comes from its <c>FontMatrix</c>[0], as its rasterizer's does
-    /// (<see cref="T1.Type1Font.UnitsPerEm"/>); a skewed <c>FontMatrix</c> is not applied, on either path.
+    /// the atlas would. What a <c>FontMatrix</c> does beside making ems of the units, a slant for one, is in
+    /// the outline already, as it is in the pictures.
     /// </remarks>
     /// <returns>
     /// False, with nothing emitted, when the face is not loaded here (a <c>mem:</c> id never registered),
@@ -1363,7 +1382,7 @@ public sealed class ManagedFontRasterizer : IDisposable
             return t1.DrawGlyph(name, sink);
         }
 
-        if (identity.IsType1 || !TryGetOpenTypeFont(fontPath, out var font)) return false;
+        if (identity.Type1Name is not (null or GlyphIdentity.Notdef) || !TryGetOpenTypeFont(fontPath, out var font)) return false;
         unitsPerEm = font.UnitsPerEm;
         font.DrawGlyph(identity.Gid, sink);
         return true;

@@ -24,7 +24,7 @@ public sealed class GlyfTable
 
     /// <summary>
     /// Decode an outline. Returns <see cref="Outline.Empty"/> for glyphs with
-    /// zero length in 'loca' (e.g. space).
+    /// zero length in 'loca' (e.g. space), and for those that it puts outside the table.
     /// </summary>
     /// <exception cref="InvalidDataException">The glyph is a composite that is part of itself, or of more parts or
     /// points than a glyph can have.</exception>
@@ -44,11 +44,21 @@ public sealed class GlyfTable
     /// glyph asked for by itself.</param>
     internal Outline LoadGlyph(uint glyphId, (float Dx, float Dy)[]? componentOffsetDeltas, GlyphParts? parts)
     {
-        var len = _loca.GetLength(glyphId);
-        if (len == 0) return Outline.Empty;
+        var span = BytesOf(glyphId);
+        return span.IsEmpty ? Outline.Empty : DecodeGlyph(span, componentOffsetDeltas, parts);
+    }
 
-        var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
-        return DecodeGlyph(span, componentOffsetDeltas, parts);
+    /// <summary>
+    /// The glyph's bytes, and none where it has no outline. 'loca' must be in order, and in some fonts it is not, whose
+    /// letters are whole all the same. FreeType draws them, and so does this: where the next glyph begins before this one,
+    /// this one may take what is left of the table, of which its own header says how much it needs. A glyph that begins or
+    /// ends past the table is none, but for the last one, which has what is there.
+    /// </summary>
+    private ReadOnlySpan<byte> BytesOf(uint glyphId)
+    {
+        var (start, end, length) = (_loca.GetOffset(glyphId), _loca.GetOffset(glyphId + 1), (uint)_data.Length);
+        if (start > length || (end > length && glyphId + 1 != _loca.Count)) return default;
+        return _data.Span[(int)start..(int)(end < start ? length : Math.Min(end, length))];
     }
 
     /// <summary>
@@ -57,9 +67,8 @@ public sealed class GlyfTable
     /// </summary>
     public bool IsComposite(uint glyphId)
     {
-        var len = _loca.GetLength(glyphId);
-        if (len < 2) return false;
-        var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
+        var span = BytesOf(glyphId);
+        if (span.Length < 2) return false;
         // numContours is the first int16; negative = composite.
         return (short)((span[0] << 8) | span[1]) < 0;
     }
@@ -71,9 +80,8 @@ public sealed class GlyfTable
     /// </summary>
     public int GetComponentCount(uint glyphId)
     {
-        var len = _loca.GetLength(glyphId);
-        if (len < HeaderBytes) return 0;
-        var span = _data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len);
+        var span = BytesOf(glyphId);
+        if (span.Length < HeaderBytes) return 0;
         var r = new BigEndianReader(span);
         if (r.ReadInt16() >= 0) return 0;  // not composite
         r.Skip(8);  // skip bbox
@@ -93,9 +101,9 @@ public sealed class GlyfTable
         const ushort UseMyMetrics = 0x0200;
         for (var depth = 0; depth < NestingLimits.MaxDepth; depth++)
         {
-            var len = _loca.GetLength(glyphId);
-            if (len < HeaderBytes) return (glyphId, 0); // no outline, so it begins nowhere
-            var r = new BigEndianReader(_data.Span.Slice((int)_loca.GetOffset(glyphId), (int)len));
+            var span = BytesOf(glyphId);
+            if (span.Length < HeaderBytes) return (glyphId, 0); // no outline, so it begins nowhere
+            var r = new BigEndianReader(span);
             var isComposite = r.ReadInt16() < 0;
             var xMin = r.ReadInt16();
             r.Skip(6);

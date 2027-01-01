@@ -22,17 +22,17 @@ public sealed class Type1Font
     private readonly byte[][] _localSubrs;
     private readonly int _lenIV;
     private readonly string[] _encoding;
+    private readonly GlyphMatrix? _matrix;
 
-    /// <summary>FontMatrix (6 floats, default = identity scaled by 0.001).</summary>
+    /// <summary>FontMatrix (6 floats, default = identity scaled by 0.001). <see cref="DrawGlyph(string, IGlyphSink)"/> has
+    /// it applied already.</summary>
     public float[] FontMatrix { get; }
 
     /// <summary>
     /// Design-units-per-em derived from <see cref="FontMatrix"/>[0]
-    /// (typically 1000 — Type 1 standard).
+    /// (typically 1000, as is the standard for Type 1, and where that number leads to no size a font can have).
     /// </summary>
-    public int UnitsPerEm => FontMatrix[0] > 0
-        ? (int)MathF.Round(1f / FontMatrix[0])
-        : 1000;
+    public int UnitsPerEm { get; }
 
     /// <summary>charCode (0..255) → glyph name.</summary>
     public IReadOnlyList<string> Encoding => _encoding;
@@ -48,24 +48,26 @@ public sealed class Type1Font
         _lenIV = lenIV;
         _encoding = encoding;
         FontMatrix = fontMatrix;
+        double[] matrix = [.. fontMatrix];
+        UnitsPerEm = GlyphMatrix.UnitsPerEm(matrix) ?? 1000;
+        _matrix = GlyphMatrix.Of(matrix, UnitsPerEm);
     }
 
     /// <summary>True if this font has a glyph for <paramref name="name"/>.</summary>
     public bool HasGlyph(string name) => _charStrings.ContainsKey(name);
 
     /// <summary>
-    /// Emit a glyph's outline (in font-design-matrix units — apply
-    /// <see cref="FontMatrix"/> to convert to "1 unit = 1 em") to
-    /// <paramref name="sink"/>. Returns false if the glyph name doesn't exist.
+    /// Emit a glyph's outline to <paramref name="sink"/>, in units of which <see cref="UnitsPerEm"/> make an em, leaned,
+    /// turned or widened as <see cref="FontMatrix"/> says. Returns false if the glyph name doesn't exist.
     /// </summary>
-    public bool DrawGlyph(string name, IGlyphSink sink) => DrawGlyph(name, sink, composite: true);
+    public bool DrawGlyph(string name, IGlyphSink sink) => DrawGlyph(name, _matrix?.Before(sink) ?? sink, composite: true);
 
     // A composite's base and accent are drawn as plain glyphs, as CffTable draws them: refusing to nest composites keeps
     // a malformed font (a composite naming itself) from recursing without end.
     private bool DrawGlyph(string name, IGlyphSink sink, bool composite)
     {
         if (!_charStrings.TryGetValue(name, out var encrypted)) return false;
-        var plain = EexecCipher.Decrypt(encrypted, EexecCipher.CharStringSeed, _lenIV);
+        var plain = Decrypt(encrypted);
 
         // Decrypt + run, with a seac-resolver that paints the base
         // outline + accent glyph at an offset.
@@ -106,6 +108,10 @@ public sealed class Type1Font
             pixelsPerEm, UnitsPerEm, subSamples);
     }
 
+    // A /lenIV below zero says that the programs are as they are, which the specification does not have and some converters
+    // write. FreeType reads it so.
+    private byte[] Decrypt(byte[] program) => _lenIV < 0 ? program : EexecCipher.Decrypt(program, EexecCipher.CharStringSeed, _lenIV);
+
     private byte[][] _decryptedSubrsCache = [];
     private byte[][] DecryptSubrs()
     {
@@ -120,7 +126,7 @@ public sealed class Type1Font
             {
                 var enc = _localSubrs[i];
                 if (enc is null) continue;
-                arr[i] = EexecCipher.Decrypt(enc, EexecCipher.CharStringSeed, _lenIV);
+                arr[i] = Decrypt(enc);
             }
             _decryptedSubrsCache = arr;
         }

@@ -15,6 +15,7 @@ namespace SharpAstro.Fonts.Type1;
 internal sealed class PostScriptDictReader
 {
     private readonly byte[] _data;
+    /// <summary>How many random bytes each glyph's program begins with. Below zero the programs are not encrypted.</summary>
     public int LenIV { get; private set; } = 4;
     public float[] FontMatrix { get; } = [0.001f, 0, 0, 0.001f, 0, 0];
     public Dictionary<string, byte[]> CharStrings { get; } = new(64);
@@ -27,8 +28,8 @@ internal sealed class PostScriptDictReader
 
     public void Parse()
     {
-        // Look for /lenIV NN def
-        ScanInt("/lenIV", out var lenIV); if (lenIV > 0) LenIV = lenIV;
+        // Look for /lenIV NN def. Zero is a number like any other.
+        LenIV = ScanInt("/lenIV") ?? LenIV;
 
         // /FontMatrix [a b c d e f]
         ScanFloatArray("/FontMatrix", FontMatrix);
@@ -46,17 +47,17 @@ internal sealed class PostScriptDictReader
 
     // ---- Field scanners ----------------------------------------------------
 
-    private void ScanInt(string key, out int value)
+    // The number behind a key, or null where there is none.
+    private int? ScanInt(string key)
     {
-        value = 0;
         var pos = IndexOf(key);
-        if (pos < 0) return;
+        if (pos < 0) return null;
         pos += key.Length;
         SkipWhitespace(ref pos);
         var sb = new StringBuilder(8);
         while (pos < _data.Length && _data[pos] is (byte)'-' or >= (byte)'0' and <= (byte)'9')
             sb.Append((char)_data[pos++]);
-        if (sb.Length > 0) int.TryParse(sb.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        return int.TryParse(sb.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
     private void ScanFloatArray(string key, float[] dest)

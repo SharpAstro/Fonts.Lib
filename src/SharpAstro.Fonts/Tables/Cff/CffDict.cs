@@ -121,24 +121,27 @@ internal sealed class CffDict
     /// <summary>
     /// BCD real: nibble stream terminated by 0xf. Nibble meanings:
     /// 0..9 = digit, a = '.', b = 'E', c = 'E-', d = reserved, e = '-', f = end.
+    /// What is no number, such as one without a digit, is 0, as in FreeType: one damaged entry is no reason to do without
+    /// the font.
     /// </summary>
     private static double ParseRealBcd(ReadOnlySpan<byte> data, ref int i)
     {
         i++; // skip 0x1e marker (b0 == 30)
         Span<char> buf = stackalloc char[64];
         var len = 0;
-        while (true)
+        while (i < data.Length)
         {
             var b = data[i++];
             for (var nibIdx = 0; nibIdx < 2; nibIdx++)
             {
                 var nib = nibIdx == 0 ? (b >> 4) & 0xf : b & 0xf;
                 if (nib == 0xf) goto done;
-                len += AppendNibble(buf[len..], nib);
+                // Two characters are the most that a nibble makes. No number needs as many digits as there is room for.
+                if (len <= buf.Length - 2) len += AppendNibble(buf[len..], nib);
             }
         }
         done:
-        return double.Parse(buf[..len], System.Globalization.CultureInfo.InvariantCulture);
+        return double.TryParse(buf[..len], System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
 
         static int AppendNibble(Span<char> buf, int nib)
         {

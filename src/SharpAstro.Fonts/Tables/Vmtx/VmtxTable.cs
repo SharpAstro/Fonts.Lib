@@ -1,5 +1,3 @@
-using SharpAstro.Fonts.IO;
-
 namespace SharpAstro.Fonts.Tables.Vmtx;
 
 /// <summary>
@@ -31,24 +29,7 @@ public sealed class VmtxTable
         if (numberOfVMetrics == 0)
             throw new InvalidDataException("vmtx: numberOfVMetrics must be > 0.");
 
-        var r = new BigEndianReader(data);
-        var adv = new ushort[numGlyphs];
-        var tsb = new short[numGlyphs];
-
-        ushort lastAdv = 0;
-        for (uint i = 0; i < numberOfVMetrics; i++)
-        {
-            lastAdv = r.ReadUInt16();
-            adv[i] = lastAdv;
-            tsb[i] = r.ReadInt16();
-        }
-        // Trailing TSB-only entries share lastAdv.
-        for (uint i = numberOfVMetrics; i < numGlyphs; i++)
-        {
-            adv[i] = lastAdv;
-            // Some fonts truncate the trailing TSB array; guard.
-            tsb[i] = r.Remaining >= 2 ? r.ReadInt16() : (short)0;
-        }
-        return new VmtxTable(adv, tsb);
+        var (advanceHeights, topSideBearings) = LongMetrics.Read(data, numberOfVMetrics, numGlyphs);
+        return new VmtxTable(advanceHeights, topSideBearings);
     }
 }

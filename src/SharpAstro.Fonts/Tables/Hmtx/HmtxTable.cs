@@ -1,5 +1,3 @@
-using SharpAstro.Fonts.IO;
-
 namespace SharpAstro.Fonts.Tables.Hmtx;
 
 /// <summary>
@@ -31,24 +29,7 @@ public sealed class HmtxTable
         if (numberOfHMetrics == 0)
             throw new InvalidDataException("hmtx: numberOfHMetrics must be > 0.");
 
-        var r = new BigEndianReader(data);
-        var adv = new ushort[numGlyphs];
-        var lsb = new short[numGlyphs];
-
-        ushort lastAdv = 0;
-        for (uint i = 0; i < numberOfHMetrics; i++)
-        {
-            lastAdv = r.ReadUInt16();
-            adv[i] = lastAdv;
-            lsb[i] = r.ReadInt16();
-        }
-        // Trailing LSB-only entries share lastAdv.
-        for (uint i = numberOfHMetrics; i < numGlyphs; i++)
-        {
-            adv[i] = lastAdv;
-            // Some fonts truncate the trailing LSB array; guard.
-            lsb[i] = r.Remaining >= 2 ? r.ReadInt16() : (short)0;
-        }
-        return new HmtxTable(adv, lsb);
+        var (advanceWidths, leftSideBearings) = LongMetrics.Read(data, numberOfHMetrics, numGlyphs);
+        return new HmtxTable(advanceWidths, leftSideBearings);
     }
 }

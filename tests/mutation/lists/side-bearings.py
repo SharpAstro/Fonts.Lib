@@ -25,7 +25,7 @@ M = [
  ('the edge of the composite is taken for that of the part', T, 'fonts',
   '            glyphId = lending;\n', '            glyphId = lending;\n            if (!IsComposite(glyphId)) return (glyphId, xMin);\n'),
  ('a part without an outline begins where the composite does', T, 'fonts',
-  'if (len < HeaderBytes) return (glyphId, 0); // no outline', 'if (len < HeaderBytes) return (glyphId, (short)depth); // no outline'),
+  'if (span.Length < HeaderBytes) return (glyphId, 0); // no outline', 'if (span.Length < HeaderBytes) return (glyphId, (short)depth); // no outline'),
  ("a glyph's program is read as one more part", T, 'fonts', '(flags & MoreComponents) == 0)', '(flags & MoreComponents) > MoreComponents)'),
  ('the parts are counted one short', T, 'fonts', 'out _, out _)) count++;', 'out var more, out _) && (more & 0x20) != 0) count++;'),
  ('the box stays behind', O, 'fonts',

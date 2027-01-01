@@ -36,8 +36,14 @@ internal sealed class CffTable
     /// (no SFNT 'maxp' to cross-check against).</summary>
     public int NumGlyphs => CharStrings.Count;
 
-    /// <summary>Units per em derived from the FontMatrix sx (1/sx, default 1000).</summary>
+    /// <summary>
+    /// How many of the units that <see cref="DrawGlyph(uint, IGlyphSink)"/> hands on make an em. By the FontMatrix (1/sx) of the
+    /// Top DICT, or where that states none by the one of a CID-keyed font's first part; 1000 where neither does.
+    /// </summary>
     public ushort UnitsPerEm { get; }
+
+    // For each part of a CID-keyed font, or for the whole of another: what its FontMatrix does beside making ems of its units.
+    private readonly GlyphMatrix?[] _matrices;
 
     /// <summary>FontBBox in font units [xMin yMin xMax yMax], or all-zero if absent.</summary>
     public short[] FontBBox { get; }
@@ -67,8 +73,9 @@ internal sealed class CffTable
     private CffTable(bool isCff2, CffDict topDict, CffIndex globalSubrs,
         CffIndex charStrings, bool isCidKeyed, CffFdSelect? fdSelect,
         CffPrivateDict[] privateDicts, ushort unitsPerEm, short[] fontBBox,
-        CffCharset? charset, CffIndex strings, ReadOnlyMemory<byte> cffData = default, int encodingOffset = 0)
+        CffCharset? charset, CffIndex strings, GlyphMatrix?[] matrices, ReadOnlyMemory<byte> cffData = default, int encodingOffset = 0)
     {
+        _matrices = matrices;
         _cffData = cffData;
         _encodingOffset = encodingOffset;
         IsCff2 = isCff2;
@@ -218,12 +225,10 @@ internal sealed class CffTable
     }
 
     /// <summary>Pick the Private DICT applicable to <paramref name="gid"/>.</summary>
-    public CffPrivateDict GetPrivateForGid(uint gid)
-    {
-        if (!IsCidKeyed) return PrivateDicts[0];
-        var fd = FdSelect!.GetFdIndex(gid);
-        return PrivateDicts[fd < PrivateDicts.Length ? fd : 0];
-    }
+    public CffPrivateDict GetPrivateForGid(uint gid) => PrivateDicts[PartOf(gid)];
+
+    // Which of its parts (FDArray) a CID-keyed font has a glyph in. Any other font is one part.
+    private int PartOf(uint gid) => FdSelect?.GetFdIndex(gid) is { } part && part < PrivateDicts.Length ? part : 0;
 
     /// <summary>
     /// Parse 'CFF ' from <paramref name="cffData"/>. Works for a CFF embedded in an
@@ -231,8 +236,10 @@ internal sealed class CffTable
     /// <paramref name="expectedNumGlyphs"/> is validated against the CharStrings
     /// count when ≥ 0 (the SFNT 'maxp' cross-check); pass -1 for a bare CFF, where
     /// the CharStrings count IS the glyph count.
+    /// <paramref name="unitsPerEm"/> is what the font around it says of the em ('head'), which its outlines are in
+    /// where the CFF states no matrix for the whole font; 0 for a bare CFF.
     /// </summary>
-    public static CffTable Parse(ReadOnlyMemory<byte> cffData, int expectedNumGlyphs = -1, bool isCff2 = false)
+    public static CffTable Parse(ReadOnlyMemory<byte> cffData, int expectedNumGlyphs = -1, bool isCff2 = false, ushort unitsPerEm = 0)
     {
         if (isCff2)
             throw new NotSupportedException("CFF2 not yet implemented (Phase 4 follow-up).");
@@ -283,6 +290,9 @@ internal sealed class CffTable
         var isCid = topDict.Entries.ContainsKey(TopDictOps.Ros);
         CffFdSelect? fdSelect = null;
         CffPrivateDict[] privates;
+        // The matrix that makes ems of the units, for the whole font and for each part of it.
+        var whole = MatrixOf(topDict);
+        double[]?[] stated;
         if (isCid)
         {
             // FDArray (Top DICT) → INDEX of Top-DICT-like dicts, each with its own Private DICT pointer.
@@ -291,24 +301,31 @@ internal sealed class CffTable
             if (!topDict.TryGetSingle(TopDictOps.FdSelect, out var fdSelectOff))
                 throw new InvalidDataException("CID CFF: missing FDSelect");
             var fdArray = CffIndex.Parse(cffData, (int)fdArrayOff);
+            if (fdArray.Count == 0) throw new InvalidDataException("CFF: a CID-keyed font has no part (FDArray is empty).");
             fdSelect = CffFdSelect.Parse(span, (int)fdSelectOff, numGlyphs);
             privates = new CffPrivateDict[fdArray.Count];
+            stated = new double[]?[fdArray.Count];
             for (var i = 0; i < fdArray.Count; i++)
             {
                 var fdDict = CffDict.Parse(fdArray.GetObject(i));
                 privates[i] = ParsePrivate(cffData, fdDict);
+                // Where both are stated, a glyph goes through that of its part, and what comes of it through that of the font.
+                var part = MatrixOf(fdDict);
+                stated[i] = part is null ? whole : whole is null ? part : GlyphMatrix.Join(part, whole);
             }
         }
         else
         {
             privates = [ParsePrivate(cffData, topDict)];
+            stated = [whole];
         }
 
         // Units per em from the FontMatrix (op 12 7): [sx shy shx sy tx ty]; upem = round(1/sx).
-        // Default matrix is [0.001 0 0 0.001 0 0] → 1000 upem when the op is absent.
-        var upem = (ushort)1000;
-        if (topDict.TryGetArray(TopDictOps.FontMatrix, out var fm) && fm.Length >= 1 && fm[0] > 0)
-            upem = (ushort)Math.Clamp(Math.Round(1.0 / fm[0]), 16, 16384);
+        // Default matrix is [0.001 0 0 0.001 0 0] → 1000 upem when the op is absent. A matrix for the whole font that only
+        // hands on what its parts say ([1 0 0 1 0 0]) leads to no size, and theirs does.
+        var upem = whole is null && unitsPerEm != 0 ? unitsPerEm
+            : GlyphMatrix.UnitsPerEm(whole) ?? GlyphMatrix.UnitsPerEm(stated.Length > 0 ? stated[0] : null) ?? 1000;
+        var matrices = Array.ConvertAll(stated, matrix => GlyphMatrix.Of(matrix, upem));
 
         var bbox = new short[4];
         if (topDict.TryGetArray(TopDictOps.FontBbox, out var fb) && fb.Length >= 4)
@@ -330,8 +347,11 @@ internal sealed class CffTable
         var encodingOff = isCid ? 0 : (int)topDict.GetSingleOr(TopDictOps.Encoding, 0);
 
         return new CffTable(isCff2: false, topDict, globalSubrs, charStrings,
-            isCidKeyed: isCid, fdSelect, privates, upem, bbox, charset, stringIndex, cffData, encodingOff);
+            isCidKeyed: isCid, fdSelect, privates, (ushort)upem, bbox, charset, stringIndex, matrices, cffData, encodingOff);
     }
+
+    private static double[]? MatrixOf(CffDict dict)
+        => dict.TryGetArray(TopDictOps.FontMatrix, out var matrix) && GlyphMatrix.IsOne(matrix) ? matrix : null;
 
     private static CffPrivateDict ParsePrivate(ReadOnlyMemory<byte> cff, CffDict parentDict)
     {
@@ -356,9 +376,9 @@ internal sealed class CffTable
 
     /// <summary>
     /// Interpret the charstring for <paramref name="gid"/>, emitting outline
-    /// commands to <paramref name="sink"/>.
+    /// commands to <paramref name="sink"/>, leaned, turned or widened as the font's matrix says.
     /// </summary>
-    public void DrawGlyph(uint gid, IGlyphSink sink) => DrawGlyph(gid, sink, composite: true);
+    public void DrawGlyph(uint gid, IGlyphSink sink) => DrawGlyph(gid, _matrices[PartOf(gid)]?.Before(sink) ?? sink, composite: true);
 
     // A composite's base and accent are drawn as plain glyphs: the spec forbids nesting composites, and refusing
     // to keeps a malformed font (a composite naming itself) from recursing without end.
